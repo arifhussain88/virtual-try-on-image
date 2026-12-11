@@ -1,0 +1,133 @@
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from vton.categories import CATEGORIES, model_inputs
+from vton.colour import product_mask
+from vton.io import load_photo
+from vton.pipeline import TryOn, plan_attempts, save
+from vton.place import legwear_guide, place_hat
+from vton.quality import checks, flags, penalty, uncovered_old_clothes, waist_roughness
+
+ASSETS = Path(__file__).resolve().parents[1] / "assets" / "Mens_Virtual_Try_On_Assets"
+PRODUCTS = ASSETS / "products"
+
+
+@pytest.fixture(scope="module")
+def base():
+    return np.asarray(load_photo(ASSETS / "00_mannequin" / "men_mannequin.png"))
+
+
+def product(folder, name):
+    photo = load_photo(PRODUCTS / folder / f"{name}.png")
+    return photo, product_mask(np.asarray(photo))
+
+
+class FakeRenderer:
+    """Returns what it was shown, so a product-guided attempt comes back as the placed product."""
+
+    def render(self, mode, image, mask, photo, embeds, seed):
+        return image
+
+
+class FakeSegmenter:
+    def __init__(self, base):
+        self.base = base
+
+    def product_mask(self, photo):
+        return product_mask(np.asarray(photo)), 0.99
+
+    def garment_mask(self, render, key):
+        shown, _ = model_inputs(self.base, key)
+        diff = np.abs(np.asarray(render, np.int16) - np.asarray(shown, np.int16)).max(axis=2)
+        return diff > 25, 0.99
+
+
+@pytest.mark.parametrize("key,folder,name", [("cap", "10_men_caps", "navy_six_panel"),
+                                             ("beanie", "11_men_beanies", "moss_waffle")])
+def test_hat_is_the_product_photo_on_the_head(base, key, folder, name):
+    photo, mask = product(folder, name)
+    mannequin, layer, report = place_hat(base, np.asarray(photo), mask, key)
+    alpha = layer[..., 3]
+    ys, xs = np.nonzero(alpha > 127)
+    assert report["overlay_max_diff"] == 0 and report["opaque_mismatch_px"] == 0
+    assert ys.min() < 30 and 60 < ys.max() < 160          # sits on the crown, above the chin
+    assert abs((xs.min() + xs.max()) / 2 - 559) < 6       # centred on the head
+    assert 105 < xs.max() - xs.min() < 160                # a little wider than the head
+    photo_rgb = np.asarray(photo)[mask].mean(axis=0)
+    assert np.abs(layer[alpha == 255][:, :3].mean(axis=0) - photo_rgb).max() < 12
+
+
+@pytest.mark.parametrize("folder,name", [("06_men_trousers", "navy_pleated"), ("05_men_jogger_pants", "black_tapered"),
+                                         ("07_men_shorts", "stone_chino")])
+def test_legwear_guide_starts_at_the_waist_and_follows_the_legs(base, folder, name):
+    photo, mask = product(folder, name)
+    alpha, _ = legwear_guide(base, np.asarray(photo), mask)
+    solid = alpha > 0.5
+    rows = np.flatnonzero(solid.any(axis=1))
+    assert 594 <= rows[0] <= 606
+    assert rows[-1] <= 1275                               # never past the ankles
+    if "shorts" not in folder:
+        hem = np.flatnonzero(solid[rows[-1] - 5])
+        assert hem.min() < 460 and hem.max() > 655        # each hem around its own ankle
+        assert solid[rows[-1] - 5, 540:580].sum() < 10    # with a gap between the legs
+
+
+def test_plan_shows_legwear_product_in_two_of_three_attempts(base):
+    photo, mask = product("04_men_pants", "olive_cargo")
+    jobs = plan_attempts(base, np.asarray(photo), mask, "pants")
+    assert [j["guide"] for j in jobs] == ["product", "product", "plain"]
+    assert "leg width" in jobs[0]["prompt"] and jobs[0]["region"].sum() > jobs[2]["region"].sum()
+    tops = plan_attempts(base, np.asarray(photo), mask, "polo")
+    assert {j["guide"] for j in tops} == {"plain"}
+
+
+def test_waist_roughness_and_uncovered_clothes(base):
+    alpha = np.zeros(base.shape[:2], np.uint8)
+    alpha[600:1260, 430:690] = 255
+    assert waist_roughness(alpha, "trousers") < 1
+    assert uncovered_old_clothes(base, alpha, "trousers") == 0
+    ragged = alpha.copy()
+    for x in range(440, 680, 20):
+        ragged[600:614, x:x + 8] = 0
+    assert waist_roughness(ragged, "trousers") > 3
+    holed = alpha.copy()
+    holed[700:740, 480:540] = 0                           # the grey shorts show through
+    assert uncovered_old_clothes(base, holed, "trousers") > 1000
+
+
+def test_penalty_prefers_the_clean_attempt():
+    clean = dict(segmentation_confidence=0.99, uncovered_old_clothes_px=0, waist_roughness_px=0.5,
+                 side_gap_px=0, drift_px=0.1, render_colour_error=8.0)
+    holed = dict(clean, uncovered_old_clothes_px=900)
+    assert penalty(clean) < penalty(holed) and flags(clean) == [] and flags(holed) == ["uncovered_old_clothes_px"]
+
+
+@pytest.mark.parametrize("key,folder,name", [("trousers", "06_men_trousers", "charcoal_flat_front"),
+                                             ("beanie", "11_men_beanies", "charcoal_ribbed")])
+def test_whole_run_saves_aligned_outputs_and_report(base, tmp_path, key, folder, name):
+    photo, _ = product(folder, name)
+    tryon = TryOn(base, FakeRenderer(), FakeSegmenter(base), embed=lambda prompt: None)
+    result = tryon.run(photo, key, attempts=3, progress=lambda message: None)
+    report = save(result, base, photo, tmp_path, f"{folder}-{name}")
+    mannequin = np.asarray(Image.open(tmp_path / f"{folder}-{name}_mannequin.png"))
+    layer = np.asarray(Image.open(tmp_path / f"{folder}-{name}_transparent.png"))
+    assert mannequin.shape[:2] == layer.shape[:2] == base.shape[:2]
+    assert (tmp_path / f"{folder}-{name}_preview.png").exists()
+    saved = json.loads((tmp_path / f"{folder}-{name}_report.json").read_text())
+    assert saved == json.loads(json.dumps(report, default=float))
+    assert saved["status"] in ("pass", "needs_review")
+    assert all(a["overlay_identical"] and a["opaque_pixels_match"] for a in saved["attempts"])
+    assert len(saved["attempts"]) == (1 if key == "beanie" else 3)
+
+
+def test_unknown_type_and_empty_photo_are_refused(base):
+    from vton.io import InputError
+    tryon = TryOn(base, FakeRenderer(), FakeSegmenter(base), embed=lambda prompt: None)
+    with pytest.raises(InputError):
+        tryon.run(Image.new("RGB", (800, 800), (240, 240, 240)), "polo", progress=lambda m: None)
+    with pytest.raises(InputError):
+        tryon.run(load_photo(PRODUCTS / "01_men_polo" / "midnight_pique.png"), "kilt", progress=lambda m: None)

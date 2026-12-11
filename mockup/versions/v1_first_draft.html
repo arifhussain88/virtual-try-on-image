@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mannequin try-on UI · v1 first draft</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#efe9e4,#121110);--panel:light-dark(#fff,#1c1a18);--ink:light-dark(#17140f,#f2eee9);--mute:light-dark(#6b645c,#a49c93);
+--line:light-dark(#e2dbd4,#2d2a27);--acc:#2f4bff;--accInk:#fff;--ok:light-dark(#0f7a43,#4fd08a);--warn:light-dark(#a35a00,#f0a64a);--soft:light-dark(#f6f2ee,#24211e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;margin:0;line-height:1.1}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:14px max(3vw,16px);background:var(--ink);color:var(--bg)}
+header h1{font-size:20px}
+header p{margin:0;font-size:13px;opacity:.75}
+main{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:20px;padding:20px max(3vw,16px) 40px;max-width:1400px;margin:auto}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.step{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.step b{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px}
+.step h2{font-size:17px}
+aside{display:grid;gap:16px;align-content:start}
+.drop{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center;border:2px dashed var(--line);border-radius:12px;padding:10px;background:var(--soft)}
+.drop img{width:120px;height:120px;object-fit:cover;border-radius:8px;background:#efe8e4}
+.drop .n{font-weight:600}
+.drop small,.hint{color:var(--mute);font-size:13px}
+.upl{display:inline-block;margin-top:6px;font-size:14px;color:var(--acc);font-weight:600;cursor:pointer}
+.upl input{display:none}
+.cat{margin-top:14px}
+.cat h3{font-size:13px;font-weight:500;color:var(--mute);margin:12px 0 6px;font-family:Inter,sans-serif}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.grid button{padding:0;border:2px solid transparent;border-radius:9px;background:#efe8e4;aspect-ratio:1;overflow:hidden}
+.grid button img{width:100%;height:100%;object-fit:cover;display:block}
+.grid button[aria-pressed=true]{border-color:var(--acc)}
+.cat .scroll{max-height:280px;overflow:auto;padding-right:4px}
+label{display:block;font-size:14px;font-weight:500;margin-bottom:6px}
+select{width:100%;height:46px;padding:0 12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.chip{display:inline-flex;gap:6px;align-items:center;margin-top:8px;font-size:13px;padding:4px 10px;border-radius:99px;background:var(--soft);color:var(--mute)}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.go{width:100%;height:52px;border:0;border-radius:12px;background:var(--acc);color:var(--accInk);font-weight:600;font-size:16px}
+.go:disabled{opacity:.55;cursor:wait}
+.prog{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:8px;font-size:14px}
+.prog li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;color:var(--mute)}
+.prog li::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--line)}
+.prog li.on{color:var(--ink)}.prog li.on::before{border-color:var(--acc);border-top-color:transparent;animation:spin .8s linear infinite}
+.prog li.done{color:var(--ink)}.prog li.done::before{background:var(--ok);border-color:var(--ok)}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.prog li.on::before{animation:none}}
+section.view{display:grid;gap:16px;align-content:start}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:16px}
+@media(max-width:1100px){.stage{grid-template-columns:minmax(0,1fr)}}
+.bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-bottom:12px}
+.seg{display:inline-flex;background:var(--soft);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;height:38px;padding:0 14px;border-radius:8px;font-size:14px;font-weight:500;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px #0002}
+.frame{position:relative;border-radius:12px;overflow:hidden;background:#efe8e4;aspect-ratio:1122/1402;max-height:76vh;margin:auto;width:100%;max-width:620px}
+.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.frame.chk{background:repeating-conic-gradient(#d9d4cf 0 25%,#f4f1ee 0 50%) 0 0/24px 24px}
+.frame .after{clip-path:inset(0 0 0 var(--cut,50%))}
+.frame .knob{position:absolute;top:0;bottom:0;left:var(--cut,50%);width:2px;background:var(--acc);pointer-events:none}
+.frame .knob::after{content:"⇆";position:absolute;top:50%;left:-17px;width:36px;height:36px;margin-top:-18px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;font-size:15px}
+.frame input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize;margin:0}
+.tag{position:absolute;top:10px;padding:3px 9px;font-size:12px;border-radius:6px;background:#17140fcc;color:#fff}
+.empty{position:absolute;inset:auto 16px 16px;padding:14px 16px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:14px}
+.cands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cands button{position:relative;padding:0;border:2px solid var(--line);border-radius:12px;background:#efe8e4;overflow:hidden;aspect-ratio:1122/1402}
+.cands button img{width:100%;height:100%;object-fit:cover;object-position:50% 25%;display:block}
+.cands button[aria-pressed=true]{border-color:var(--acc)}
+.cands span{position:absolute;left:6px;bottom:6px;font-size:12px;padding:2px 8px;border-radius:6px;background:var(--panel);color:var(--ink)}
+.cands em{position:absolute;right:6px;top:6px;font-style:normal;font-size:12px;padding:2px 8px;border-radius:6px;background:var(--acc);color:#fff}
+.side{display:grid;gap:16px;align-content:start}
+.side h2{font-size:17px;margin-bottom:10px}
+.score{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.score b{font:600 40px/1 "Inter Tight",sans-serif}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:9px;font-size:14px}
+.checks li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:8px;align-items:start}
+.checks li::before{content:"✓";color:var(--ok);font-weight:700}
+.checks li.w::before{content:"!";color:var(--warn)}
+.checks small{color:var(--mute);font-variant-numeric:tabular-nums}
+.dl{display:grid;gap:8px}
+.dl button{height:46px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:500;font-size:15px;text-align:left;padding:0 14px;display:flex;justify-content:space-between;align-items:center}
+.dl button small{color:var(--mute)}
+details{font-size:14px}
+summary{cursor:pointer;font-weight:500;min-height:30px}
+pre{background:var(--soft);border-radius:10px;padding:12px;font-size:13px;overflow-x:auto;margin:8px 0 0}
+.copy{border:1px solid var(--line);background:var(--panel);border-radius:8px;height:34px;padding:0 12px;font-size:13px;margin-top:8px}
+.note{font-size:13px;color:var(--mute)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mannequin try-on</h1>
+  <p>Prototype of the planned page. Results shown are real Phase 2 renders; check values are samples.</p>
+</header>
+<main>
+<aside>
+  <div class="card">
+    <div class="step"><b>1</b><h2>Product photo</h2></div>
+    <div class="drop">
+      <img id="pimg" alt="Selected product">
+      <div><div class="n" id="pname"></div><small id="pfile"></small><br>
+        <label class="upl">Upload your own<input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label></div>
+    </div>
+    <div class="cat"><div class="hint">Or pick one of the 22 supplied products</div><div class="scroll" id="cat"></div></div>
+  </div>
+  <div class="card">
+    <div class="step"><b>2</b><h2>Category</h2></div>
+    <label for="sel">Garment type</label>
+    <select id="sel"></select>
+    <div class="chip" id="det"><i></i><span></span></div>
+  </div>
+  <div class="card">
+    <div class="step"><b>3</b><h2>Generate</h2></div>
+    <button class="go" id="go">Generate 3 candidates</button>
+    <ul class="prog" id="prog"></ul>
+  </div>
+</aside>
+<section class="view">
+  <div class="stage">
+    <div class="card">
+      <div class="bar">
+        <div class="seg" role="group" aria-label="View">
+          <button id="v-man" aria-pressed="true">On mannequin</button>
+          <button id="v-tr" aria-pressed="false">Transparent</button>
+          <button id="v-cmp" aria-pressed="false">Before / after</button>
+        </div>
+        <span class="note" id="dims">1122 × 1402 px, same as the mannequin</span>
+      </div>
+      <div class="frame" id="frame"></div>
+      <div style="margin-top:14px" class="cands" id="cands"></div>
+    </div>
+    <div class="side">
+      <div class="card">
+        <h2>Quality checks</h2>
+        <div class="score"><b id="sc">–</b><span class="note" id="scn">Generate to see checks</span></div>
+        <ul class="checks" id="checks"></ul>
+      </div>
+      <div class="card">
+        <h2>Download</h2>
+        <div class="dl" id="dl">
+          <button data-f="mannequin">Mannequin PNG <small>RGB</small></button>
+          <button data-f="transparent">Transparent PNG <small>RGBA</small></button>
+          <button data-f="report">report.json <small>all 3</small></button>
+        </div>
+      </div>
+      <div class="card">
+        <details id="rep"><summary>report.json</summary><pre id="json"></pre><button class="copy" id="copy">Copy</button></details>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const CATS={polo:"Polo shirt",half_zip:"Half-zip pullover",hoodie:"Hoodie",pants:"Pants",jogger:"Jogger pants",trousers:"Tailored trousers",shorts:"Shorts",belt:"Belt",socks:"Socks",cap:"Baseball cap",beanie:"Knit beanie"};
+const P=[["polo","midnight_pique","Midnight piqué polo"],["polo","terracotta_johnny_collar","Terracotta johnny-collar polo"],
+["half_zip","burgundy_fleece","Burgundy fleece half-zip"],["half_zip","sage_stand_collar","Sage stand-collar half-zip"],
+["hoodie","oatmeal_kangaroo","Oatmeal kangaroo hoodie"],["hoodie","slate_split_pouch","Slate split-pouch hoodie"],
+["pants","olive_cargo","Olive cargo pants"],["pants","slate_utility","Slate utility pants"],
+["jogger","black_tapered","Black tapered joggers"],["jogger","sand_drawcord","Sand drawcord joggers"],
+["trousers","charcoal_flat_front","Charcoal flat-front trousers"],["trousers","navy_pleated","Navy pleated trousers"],
+["shorts","forest_technical","Forest technical shorts"],["shorts","stone_chino","Stone chino shorts"],
+["belt","black_leather","Black leather belt"],["belt","tan_woven","Tan woven belt"],
+["socks","burgundy_ankle","Burgundy ankle socks"],["socks","heather_crew","Heather crew socks"],
+["cap","ivory_five_panel","Ivory five-panel cap"],["cap","navy_six_panel","Navy six-panel cap"],
+["beanie","charcoal_ribbed","Charcoal ribbed beanie"],["beanie","moss_waffle","Moss waffle beanie"]];
+const RENDERS={midnight_pique:"polo-midnight",burgundy_fleece:"half_zip-burgundy",forest_technical:"shorts-forest"};
+const CONF=[94,91,88,96,89,92,90,87,93,95,86,90];
+const STEPS=[["Check photo and detect category","1 s"],["Render 3 candidates (FLUX.2 klein)","~2.5 min"],["Cut out, clean edges, match colour","15 s"],["Quality checks and report","2 s"]];
+const SAMPLE={ // sample check values per candidate
+ 0:{score:92,checks:[["Size matches mannequin","1122×1402"],["Garment identical on both PNGs","0 px differ"],["Mannequin outside garment untouched","max diff 0"],["Grey shirt left uncovered","0 px"],["Colour vs product photo","ΔE 2.1"],["Edge halo on white and dark","none"]]},
+ 1:{score:85,checks:[["Size matches mannequin","1122×1402"],["Garment identical on both PNGs","0 px differ"],["Mannequin outside garment untouched","max diff 0"],["Grey shirt left uncovered","38 px",1],["Colour vs product photo","ΔE 3.4"],["Edge halo on white and dark","none"]]},
+ 2:{score:78,checks:[["Size matches mannequin","1122×1402"],["Garment identical on both PNGs","0 px differ"],["Mannequin outside garment untouched","max diff 0"],["Grey shirt left uncovered","0 px"],["Colour vs product photo","ΔE 5.8",1],["Edge halo on white and dark","2 specks",1]]}};
+const $=id=>document.getElementById(id);
+let st={p:0,cat:"polo",view:"man",cand:0,done:false,custom:null,cut:50};
+
+$("cat").innerHTML=Object.keys(CATS).map(k=>`<h3>${CATS[k]}</h3><div class="grid">${P.map((p,i)=>p[0]==k?`<button data-i="${i}" aria-label="${p[2]}" aria-pressed="false"><img src="../img/p_${p[1]}.webp" alt="" loading="lazy"></button>`:"").join("")}</div>`).join("");
+$("sel").innerHTML=Object.entries(CATS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("");
+$("prog").innerHTML=STEPS.map(s=>`<li><span>${s[0]}</span><small>${s[1]}</small></li>`).join("");
+
+function toast(t){const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2600)}
+function pick(i){
+  st.p=i;st.custom=null;st.done=false;st.cand=0;const p=P[i];st.cat=p[0];
+  $("pimg").src=`../img/p_${p[1]}.webp`;$("pname").textContent=p[2];$("pfile").textContent=p[1]+".png";
+  document.querySelectorAll("#cat button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.i==i));
+  $("sel").value=p[0];$("det").querySelector("span").textContent=`Auto-detected: ${CATS[p[0]]} (${CONF[i%CONF.length]}% sure)`;
+  document.querySelectorAll("#prog li").forEach(l=>l.className="");
+  render();
+}
+function key(){const p=P[st.p];return !st.custom&&RENDERS[p[1]]}
+function src(c,kind){return `../img/r_${key()}_${c}_${kind}.webp`}
+function render(){
+  const f=$("frame"),k=key();
+  f.className="frame"+(st.view=="tr"&&st.done&&k?" chk":"");
+  let h="";
+  if(!st.done){h=`<img src="../img/mannequin.webp" alt="Grey mannequin before try-on"><div class="empty">Pick a product and press Generate. The supplied mannequin is never repainted; only the garment is added.</div>`}
+  else if(!k){h=`<img src="../img/mannequin.webp" alt="Grey mannequin"><div class="empty"><b>No sample render for this product yet.</b><br>In the finished app the 3 candidates appear here. Sample renders exist for the midnight polo, burgundy half-zip and forest shorts.</div>`}
+  else if(st.view=="cmp"){h=`<img src="../img/mannequin.webp" alt="Before"><img class="after" src="${src(st.cand,"mannequin")}" alt="After"><span class="tag" style="left:10px">Before</span><span class="tag" style="right:10px">After</span><div class="knob"></div><input type="range" id="cut" min="0" max="100" value="${st.cut}" aria-label="Before and after divider">`}
+  else h=`<img src="${src(st.cand,st.view=="tr"?"transparent":"mannequin")}" alt="Candidate ${st.cand+1}">`;
+  f.innerHTML=h;f.style.setProperty("--cut",st.cut+"%");
+  const r=$("cut");if(r)r.oninput=()=>{st.cut=+r.value;f.style.setProperty("--cut",st.cut+"%")};
+  ["man","tr","cmp"].forEach(v=>$("v-"+v).setAttribute("aria-pressed",st.view==v));
+  $("cands").innerHTML=[0,1,2].map(c=>`<button data-c="${c}" aria-pressed="${st.done&&k&&c==st.cand}" ${st.done&&k?"":"disabled"}>${st.done&&k?`<img src="${src(c,"mannequin")}" alt="">`:""}<span>Candidate ${c+1}${st.done&&k?" · "+SAMPLE[c].score:""}</span>${st.done&&k&&c==0?"<em>Best</em>":""}</button>`).join("");
+  const s=SAMPLE[st.cand],ok=st.done&&k;
+  $("sc").textContent=ok?s.score:"–";
+  $("scn").textContent=ok?`of 100 · candidate ${st.cand+1} · sample values`:"Generate to see checks";
+  $("checks").innerHTML=ok?s.checks.map(c=>`<li class="${c[2]?"w":""}"><span>${c[0]}</span><small>${c[1]}</small></li>`).join(""):"";
+  document.querySelectorAll("#dl button").forEach(b=>b.disabled=!ok);
+  $("json").textContent=ok?JSON.stringify({product:P[st.p][1]+".png",category:st.cat,auto_detected:P[st.p][0],model:"FLUX.2 klein 4B",chosen:st.cand,
+    candidates:[0,1,2].map(c=>({index:c,score:SAMPLE[c].score,files:{mannequin:`${key()}_${c}_mannequin.png`,transparent:`${key()}_${c}_transparent.png`},
+    alignment:{size_matches:true,opaque_mismatch_px:0,overlay_max_diff:0}}))},null,2):"Generate first.";
+}
+$("cat").onclick=e=>{const b=e.target.closest("button");if(b)pick(+b.dataset.i)};
+$("cands").onclick=e=>{const b=e.target.closest("button");if(b&&!b.disabled){st.cand=+b.dataset.c;render()}};
+["man","tr","cmp"].forEach(v=>$("v-"+v).onclick=()=>{st.view=v;render()});
+$("sel").onchange=()=>{st.cat=$("sel").value;$("det").querySelector("span").textContent=`Changed by you (detected: ${CATS[P[st.p][0]]})`;st.done=false;render()};
+$("file").onchange=()=>{const f=$("file").files[0];if(!f)return;st.custom=f.name;st.done=false;$("pimg").src=URL.createObjectURL(f);$("pname").textContent="Your upload";$("pfile").textContent=f.name;
+  document.querySelectorAll("#cat button").forEach(b=>b.setAttribute("aria-pressed",false));$("det").querySelector("span").textContent="Auto-detected: Polo shirt (71% sure), check it";render()};
+$("go").onclick=()=>{
+  const g=$("go"),li=[...document.querySelectorAll("#prog li")];g.disabled=true;g.textContent="Generating…";st.done=false;render();
+  li.forEach(l=>l.className="");let i=0;
+  const next=()=>{if(i)li[i-1].className="done";if(i==li.length){g.disabled=false;g.textContent="Generate again";st.done=true;st.cand=0;render();return}li[i].className="on";i++;setTimeout(next,i==2?1500:600)};
+  next();
+};
+$("dl").onclick=e=>{const b=e.target.closest("button");if(b)toast(`In the real app this saves the ${b.textContent.trim().split(" ")[0].toLowerCase()} file to your computer.`)};
+$("copy").onclick=()=>navigator.clipboard.writeText($("json").textContent).then(()=>toast("Copied report.json"),()=>toast("Copy was blocked here"));
+pick(0);
+}
+</script>
+</body>
+</html>

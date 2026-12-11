@@ -1,0 +1,5 @@
+diffusers==0.43.0
+transformers>=4.56
+accelerate
+safetensors
+pymatting
