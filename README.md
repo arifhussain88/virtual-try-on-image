@@ -15,6 +15,23 @@ How it works and why: [docs/EXPLANATION.md](docs/EXPLANATION.md).
 
 The image model needs an NVIDIA GPU with 16 GB. A free Kaggle T4 is enough; all results here were made on one.
 
+### Fastest: copy the public notebook to your Kaggle account
+
+The [public upload-page notebook](https://www.kaggle.com/code/sayedarifhussain/notebook04d7a7cf0c) already has
+the [image dataset](https://www.kaggle.com/datasets/sayedarifhussain/virtual-image-try-on) attached.
+
+1. Open the notebook and click **Copy & Edit**. This makes your own copy, which runs on your account's free GPU
+   quota.
+2. In the notebook's settings, set **Accelerator = GPU T4 x2** and **Internet = On**. Kaggle asks for a verified
+   phone number before it turns these on.
+3. Choose **Run all**. After a few minutes it prints a new `https://….gradio.live` link of your own. Open it in
+   any browser and keep the Kaggle tab open: the page stops when the session stops.
+
+On the page, upload a product photo, check the mannequin and garment type, and press **Generate**. One product
+takes about 3 minutes and gives `product-color_mannequin.png` and `product-color_transparent.png` at 1122×1402.
+
+### Or build the notebooks yourself
+
 1. On any PC, build the notebooks and the image bundle:
    ```
    python scripts/build_kaggle_bundle.py          # notebooks/kaggle_run_v7.ipynb + dist/vton_bundle.zip
