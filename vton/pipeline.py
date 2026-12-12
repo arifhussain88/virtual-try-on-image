@@ -158,8 +158,9 @@ class TryOn:
 
 
 def preview(base, photo, best) -> Image.Image:
-    """Overlay sheet: the product photo, then the transparent layer at the same canvas coordinates on the mannequin
-    PNG, on the original base, on white and on dark (the alignment and edge checks the brief asks for)."""
+    """Overlay sheet: the product photo, then the transparent layer at the same canvas coordinates on the original
+    base, on white and on dark (the alignment and edge checks the brief asks for). On the mannequin PNG it would look
+    the same as on the base, since the opaque pixels match; that match is checked, not shown."""
     layer = Image.fromarray(best["layer"])
     ys, xs = np.nonzero(best["layer"][..., 3] > 20)
     pad = 60
@@ -169,7 +170,6 @@ def preview(base, photo, best) -> Image.Image:
         return Image.alpha_composite(background, layer).convert("RGB").crop(box)
 
     tiles = [("Product photo", photo.convert("RGB")),
-             ("On the mannequin PNG", on(Image.fromarray(best["mannequin"]).convert("RGBA"))),
              ("On the original base", on(Image.fromarray(base).convert("RGBA"))),
              ("On white", on(Image.new("RGBA", layer.size, (255, 255, 255, 255)))),
              ("On dark", on(Image.new("RGBA", layer.size, (28, 28, 28, 255))))]

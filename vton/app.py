@@ -227,8 +227,53 @@ CSS = """
 """
 
 
+ZOOM_LEVELS = ["Fit", "100%", "200%"]  # the brief inspects at full size and at 200%
+RESULT_IMAGES = ["result-mannequin", "transparent", "result-overlay"]
+# Runs in the browser: steps one result image through ZOOM_LEVELS. Zoomed, the image keeps its pixels sharp,
+# opens on the upper middle (a top's collar, legwear's waistband) and can be dragged or scrolled.
+ZOOM_JS = """(id, reset) => {
+  const levels = %s;
+  const box = document.getElementById(id), img = box && box.querySelector('img');
+  if (!img) return;
+  const frame = img.parentElement;
+  const button = [...box.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Zoom'));
+  const next = reset ? 'Fit' : levels[(levels.indexOf(img.dataset.zoom || 'Fit') + 1) %% levels.length];
+  img.dataset.zoom = next;
+  if (button) button.textContent = 'Zoom: ' + next;
+  if (next === 'Fit') { img.style.cssText = ''; frame.style.cssText = ''; return; }
+  const s = parseInt(next) / 100, w = img.naturalWidth * s, h = img.naturalHeight * s;
+  frame.style.cssText = 'display:block;overflow:auto;cursor:grab';
+  img.style.cssText = `display:block;margin:0;max-width:none;max-height:none;width:${w}px;height:${h}px;` +
+                      'object-fit:fill;image-rendering:pixelated';
+  requestAnimationFrame(() => {
+    frame.scrollLeft = w / 2 - frame.clientWidth / 2;
+    frame.scrollTop = h * 0.22 - frame.clientHeight / 2;
+  });
+  if (frame.dataset.pan) return;
+  frame.dataset.pan = '1';
+  let drag = null;
+  frame.addEventListener('pointerdown', e => {
+    if ((img.dataset.zoom || 'Fit') === 'Fit') return;
+    drag = {x: e.clientX, y: e.clientY, left: frame.scrollLeft, top: frame.scrollTop};
+    frame.setPointerCapture(e.pointerId);
+  });
+  frame.addEventListener('pointermove', e => {
+    if (drag) { frame.scrollLeft = drag.left - (e.clientX - drag.x); frame.scrollTop = drag.top - (e.clientY - drag.y); }
+  });
+  frame.addEventListener('pointerup', () => { drag = null; });
+}""" % ZOOM_LEVELS
+
+
 def build(models: Models):
     import gradio as gr
+
+    def result_image(elem_id, **kwargs):
+        """A result image with a Zoom button in its corner toolbar, beside fullscreen and download."""
+        zoom = gr.Button(f"Zoom: {ZOOM_LEVELS[0]}", size="sm")
+        image = gr.Image(type="filepath", format="png", show_label=False, interactive=False, elem_id=elem_id,
+                         buttons=["download", "fullscreen", zoom], **kwargs)
+        zoom.click(None, None, None, js=f"() => ({ZOOM_JS})('{elem_id}', false)")
+        return image
 
     def on_photo(path):
         if not path:
@@ -273,15 +318,14 @@ def build(models: Models):
             with gr.Column(scale=7, min_width=360):
                 with gr.Tabs():
                     with gr.Tab("Mannequin PNG"):
-                        out_mannequin = gr.Image(type="filepath", format="png", show_label=False, height=640,
-                                                 interactive=False)
+                        out_mannequin = result_image("result-mannequin", height=640)
                     with gr.Tab("Transparent PNG"):
-                        out_layer = gr.Image(type="filepath", format="png", show_label=False, height=640,
-                                             interactive=False, elem_id="transparent")
+                        out_layer = result_image("transparent", height=640)
                     with gr.Tab("Overlay check"):
-                        out_preview = gr.Image(type="filepath", format="png", show_label=False, interactive=False)
-                        gr.Markdown("The transparent PNG, unmoved, on the mannequin PNG, on the original "
-                                    "mannequin, on white and on dark. Open the image to check edges at full size.")
+                        out_preview = result_image("result-overlay")
+                        gr.Markdown("The transparent PNG, unmoved, on the original mannequin, on white and "
+                                    "on dark. **Zoom** (corner of each image) shows 100% "
+                                    "and 200%; drag to move.")
                 with gr.Accordion(f"All {ATTEMPTS} attempts", open=False):
                     attempts = gr.Gallery(columns=ATTEMPTS, height=360, show_label=False, object_fit="contain")
             with gr.Column(scale=3, min_width=260):
@@ -291,6 +335,8 @@ def build(models: Models):
         photo.change(on_photo, photo, [garment, photo_error])
         inputs = [photo, mannequin, garment]
         # Empty the status panel first: the progress bar is drawn over it, and old text would show through
+        run.click(None, None, None, js="() => {" + "".join(  # a new result opens at Fit
+            f"({ZOOM_JS})('{i}', true);" for i in RESULT_IMAGES) + "}")
         run.click(lambda: "", None, status, queue=False, show_progress="hidden").then(
             on_generate, inputs, [out_mannequin, out_layer, out_preview, status, attempts, save_mannequin, save_layer],
             concurrency_limit=1)  # one GPU: runs wait in line

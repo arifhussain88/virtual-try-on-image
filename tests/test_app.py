@@ -100,3 +100,19 @@ def test_page_has_no_instructions_box(models):
     assert boxes == []  # closures always follow the photo, so a free-text box would promise too much
     labels = [getattr(b, "label", None) for b in page.blocks.values()]
     assert "Mannequin" in labels and "Garment type" in labels
+
+
+def test_each_result_image_has_a_zoom_button_that_resets_on_generate(models):
+    import gradio as gr
+    page = app.build(models)
+    images = {b.elem_id: b for b in page.blocks.values() if isinstance(b, gr.Image) and b.elem_id in app.RESULT_IMAGES}
+    assert set(images) == set(app.RESULT_IMAGES)
+    for image in images.values():
+        zoom = [b for b in image.buttons if isinstance(b, gr.Button)]
+        assert len(zoom) == 1 and zoom[0].value == "Zoom: Fit"
+        assert {"download", "fullscreen"} <= set(image.buttons)
+    scripts = [d.get("js") or "" for d in page.config["dependencies"]]
+    for elem_id in app.RESULT_IMAGES:
+        assert any(f"('{elem_id}', false)" in js for js in scripts)  # its button steps the zoom
+        assert any(f"('{elem_id}', true)" in js for js in scripts)   # Generate puts it back to Fit
+    assert app.ZOOM_LEVELS == ["Fit", "100%", "200%"]

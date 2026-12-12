@@ -143,7 +143,8 @@ Open http://localhost:7860, then:
 1. Upload the product photo (JPEG or PNG), or click one of the three examples.
 2. Check the mannequin and the garment type (detected automatically, can be changed).
 3. Press **Generate**. The page shows both PNGs, the overlay check, the status with its reasons and all three
-   attempts, with download buttons for both PNGs.
+   attempts, with download buttons for both PNGs. **Zoom**, in the corner of each image, shows it at 100% and
+   200%; drag to move around.
 
 ### Command line
 
@@ -200,7 +201,7 @@ For a photo `olive_cargo.png` detected as pants, the folder `cargo-pants-olive/`
 |---|---|
 | `cargo-pants-olive_mannequin.png` | garment on the mannequin, 1122×1402 RGB |
 | `cargo-pants-olive_transparent.png` | the same garment, 1122×1402 RGBA |
-| `cargo-pants-olive_preview.png` | product photo, then the transparent PNG unmoved on the mannequin PNG, the original base, white and dark |
+| `cargo-pants-olive_preview.png` | product photo, then the transparent PNG unmoved on the original base, white and dark |
 | `cargo-pants-olive_report.json` | status, notes, chosen attempt, time, and every attempt's checks |
 | `cargo-pants-olive_attempt1_mannequin.png`, `_attempt1_render.png` … | each attempt and its raw render, for comparison |
 

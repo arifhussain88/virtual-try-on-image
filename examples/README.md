@@ -17,7 +17,7 @@ In each folder:
 | `mannequin_reference.png` | the supplied mannequin, 1122×1402 (copied from `assets/`) |
 | `*_mannequin.png` | the garment worn on the supplied mannequin, 1122×1402 |
 | `*_transparent.png` | the same garment on transparency, 1122×1402, lined up with the mannequin PNG |
-| `*_preview.png` | product photo, then the transparent PNG unmoved on the mannequin PNG, the original base, white and dark |
+| `*_preview.png` | product photo, then the transparent PNG unmoved on the original base, white and dark |
 | `*_report.json` | status, chosen attempt, and every attempt's checks |
 
 ## Polo
