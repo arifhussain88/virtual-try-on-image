@@ -4,3 +4,4 @@ opencv-python-headless
 pytest
 pymatting
 scipy
+gradio>=5,<7

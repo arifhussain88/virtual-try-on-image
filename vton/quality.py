@@ -10,6 +10,7 @@ from .cutout import to_lab
 LIMITS = {
     "segmentation_confidence": (0.95, "min"),   # how sure the garment finder was
     "uncovered_old_clothes_px": (150, "max"),   # grey tee or shorts showing through gaps in the garment
+    "missing_garment_px": (150, "max"),         # bare mannequin showing through holes in the garment
     "waist_roughness_px": (3.0, "max"),         # legwear: a ragged or hidden waistband
     "side_gap_px": (3, "max"),                  # strips of mannequin left beside the garment
     "drift_px": (1.0, "max"),                   # how far the model moved the mannequin
@@ -17,7 +18,8 @@ LIMITS = {
     "product_similarity": (0.30, "min"),        # CLIP likeness to the product photo; varies by type, so mainly ranks attempts
 }
 # Likeness to the product weighs most: fidelity is 35% of the brief's score, and every check above it is a defect
-WEIGHTS = {"segmentation_confidence": 40, "uncovered_old_clothes_px": 0.02, "waist_roughness_px": 2.0,
+WEIGHTS = {"segmentation_confidence": 40, "uncovered_old_clothes_px": 0.02, "missing_garment_px": 0.02,
+           "waist_roughness_px": 2.0,
            "side_gap_px": 0.5, "drift_px": 2.0, "render_colour_error": 0.2, "product_similarity": 100}
 
 
@@ -67,6 +69,26 @@ def uncovered_old_clothes(base: np.ndarray, alpha: np.ndarray, key: str) -> int:
     return int(found.sum())
 
 
+MIN_HOLE = 9  # px across: thinner slivers at sleeve, sock and hood edges are normal (up to 5 px in the 22 results)
+
+
+def missing_garment(base: np.ndarray, alpha: np.ndarray) -> int:
+    """Bare mannequin showing through holes in the garment, px.
+
+    A bare pixel counts when garment lies above, below, left and right of it, so the gaps between the legs,
+    beside the arms and below a hem are not holes. A piece missing right at the garment's outer edge is not seen.
+    """
+    solid = alpha > 127
+    bare = (body_mask(base) > 0) & ~old_clothes(base) & ~solid
+    above = np.maximum.accumulate(solid, axis=0)
+    below = np.maximum.accumulate(solid[::-1], axis=0)[::-1]
+    left = np.maximum.accumulate(solid, axis=1)
+    right = np.maximum.accumulate(solid[:, ::-1], axis=1)[:, ::-1]
+    holes = (bare & above & below & left & right).astype(np.uint8)
+    holes = cv2.morphologyEx(holes, cv2.MORPH_OPEN, np.ones((MIN_HOLE, MIN_HOLE), np.uint8))
+    return int(holes.sum())
+
+
 def waist_roughness(alpha: np.ndarray, key: str) -> float:
     """How far the top edge of legwear strays from a smooth curve, px (belt loops ignored)."""
     if key not in LOWER:
@@ -88,6 +110,7 @@ def checks(base: np.ndarray, layer: np.ndarray, report: dict, key: str, similari
     found = {
         "segmentation_confidence": report.get("confidence", 1.0),
         "uncovered_old_clothes_px": uncovered_old_clothes(base, alpha, key),
+        "missing_garment_px": missing_garment(base, alpha),
         "waist_roughness_px": round(waist_roughness(alpha, key), 1),
         "side_gap_px": report.get("side_gap_px", 0),
         "drift_px": report.get("drift_px", 0.0),
