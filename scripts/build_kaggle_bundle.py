@@ -131,7 +131,6 @@ stops when the cells finish). Loading the models takes a few minutes, plus downl
 
 - Anyone with the link can use the page (and this GPU session) until the session stops; don't post it publicly.
 - One product at a time: 3 attempts take about 3 minutes on a T4. Other visitors wait in line.
-- Typed instructions load the text model again for that prompt (first test: half-zip with an instruction 180 s, polo without 169 s).
 - Results are also saved under `/kaggle/working/code/outputs/app/`."""
 
 APP_RUN = """# 4. Load the models and start the page

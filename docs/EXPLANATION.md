@@ -52,7 +52,8 @@ photo ─► checks on the photo ─► garment type (auto, editable)
 - **Details:** the prompt asks for the exact seams, stitching, closures, pockets and hardware. Closures stay as
   in the photo. A typed instruction can't change them: on the GPU, "zip fully closed" left the half-zip open in
   all three attempts, even with the instruction placed first and repeated, because the 4-step model copies the
-  product photo closely.
+  product photo closely. So the upload page has no instructions box; the CLI keeps `--instructions` for other
+  wording.
 
 ## Masking and edges
 
@@ -97,7 +98,8 @@ A result is marked **needs review**, with the reasons written in its report, whe
   - uncertain outline;
 - **the best attempt fails a check:**
   - grey mannequin clothes showing;
-  - holes in the garment, gaps beside it, or a rough waistband;
+  - holes in the garment, gaps beside it, a rough waistband,
+    or smudged fabric poking into a top's neck opening;
   - the mannequin moved;
   - colour far from the photo;
   - too unlike the product.
@@ -170,3 +172,6 @@ Measured on a Kaggle T4, after the models are loaded:
 - **Garment types:** the 11 types in the brief's assets.
 - **Product similarity** is a coarse check. It ranks attempts well, but fine details like a pocket shape are
   judged by eye in the preview.
+- **Neck smudges:** the image model sometimes smears an open collar into the neck opening (seen on the sage
+  half-zip in 2 of 3 attempts). A check flags thin fabric poking into the opening, so a clean attempt is chosen
+  or the result is marked for review. A smear that blends smoothly into the collar edge could still pass.

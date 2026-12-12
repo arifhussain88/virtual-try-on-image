@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image
 
 from .categories import BASE_SIZE, CATEGORIES, LOWER, build_prompt
+from .quality import TOPS
 from .io import InputError, load_photo
 from .pipeline import GUIDED_PROMPT, TryOn, output_name, save
 from .place import GUIDED, PLACED
@@ -38,6 +39,7 @@ CHECK_TEXT = {
     "missing_garment_px": "No holes in the garment",
     "waist_roughness_px": "Waistband clean and level",
     "side_gap_px": "No gaps beside the garment",
+    "neck_sliver_px": "Neck opening clean",
     "drift_px": "Mannequin left unchanged",
     "render_colour_error": "Colour close to the photo",
     "product_similarity": "Looks like the product photo",
@@ -160,7 +162,8 @@ def check_rows(result) -> list:
              "Both PNGs line up pixel for pixel"),
             (tuple(best["layer"].shape[1::-1]) == BASE_SIZE, f"Native size, {BASE_SIZE[0]} x {BASE_SIZE[1]}px")]
     for name, text in CHECK_TEXT.items():
-        if name not in best["checks"] or (name == "waist_roughness_px" and result["key"] not in LOWER):
+        if name not in best["checks"] or (name == "waist_roughness_px" and result["key"] not in LOWER) \
+                or (name == "neck_sliver_px" and result["key"] not in TOPS):
             continue
         rows.append((name not in best["flags"], text))
     return rows
@@ -202,6 +205,7 @@ CSS = """
 .checks{list-style:none;margin:12px 0 0;padding:0} .checks li{padding:3px 0}
 .checks li.ok{color:var(--ok)!important} .checks li.bad{color:var(--bad)!important;font-weight:600}
 .name{margin-top:10px;font-size:13px;opacity:.8}
+#status-panel{min-height:120px}  /* room for the progress bar, drawn over this panel */
 """
 
 
@@ -217,9 +221,9 @@ def build(models: Models):
             return gr.update(value=None, info="Upload a photo and the type is detected."), f"**{e}**"
         return gr.update(value=label, info=note), ""
 
-    def on_generate(path, mannequin, type_label, instructions, progress=gr.Progress()):
+    def on_generate(path, mannequin, type_label, progress=gr.Progress()):
         try:
-            result, files, name = generate(models, path, mannequin, type_label, instructions, progress)
+            result, files, name = generate(models, path, mannequin, type_label, progress=progress)
         except (InputError, RuntimeError) as e:  # shown in the status panel, earlier results stay on screen
             message = str(e) if isinstance(e, InputError) else f"Generation failed: {e}"
             gr.Warning(message)
@@ -246,8 +250,6 @@ def build(models: Models):
                 choices = mannequin_choices()
                 mannequin = gr.Dropdown(choices, value=next(iter(CALIBRATED & set(choices)), None), label="Mannequin")
                 garment = gr.Dropdown(list(TYPES), value=None, label="Garment type", info="Upload a photo and the type is detected.")
-                instructions = gr.Textbox(label="Instructions (optional)", max_lines=1,
-                                          placeholder="e.g. sleeves slightly longer")
                 run = gr.Button("Generate", variant="primary")
                 gr.Markdown(f"{ATTEMPTS} attempts are made and the best one is kept.")
             with gr.Column(scale=7, min_width=360):
@@ -265,13 +267,15 @@ def build(models: Models):
                 with gr.Accordion(f"All {ATTEMPTS} attempts", open=False):
                     attempts = gr.Gallery(columns=ATTEMPTS, height=360, show_label=False, object_fit="contain")
             with gr.Column(scale=3, min_width=260):
-                status = gr.HTML("<p>Results and checks appear here.</p>")
+                status = gr.HTML("<p>Results and checks appear here.</p>", elem_id="status-panel")
                 save_mannequin = gr.DownloadButton("Download mannequin PNG", variant="primary", interactive=False)
                 save_layer = gr.DownloadButton("Download transparent PNG", interactive=False)
         photo.change(on_photo, photo, [garment, photo_error])
-        inputs = [photo, mannequin, garment, instructions]
-        run.click(on_generate, inputs, [out_mannequin, out_layer, out_preview, status, attempts, save_mannequin, save_layer],
-                  concurrency_limit=1)  # one GPU: runs wait in line
+        inputs = [photo, mannequin, garment]
+        # Empty the status panel first: the progress bar is drawn over it, and old text would show through
+        run.click(lambda: "", None, status, queue=False, show_progress="hidden").then(
+            on_generate, inputs, [out_mannequin, out_layer, out_preview, status, attempts, save_mannequin, save_layer],
+            concurrency_limit=1)  # one GPU: runs wait in line
     return page
 
 

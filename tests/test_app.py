@@ -91,3 +91,12 @@ def test_tops_do_not_list_the_waistband_check(tmp_path, models):
 def test_page_builds(models):
     pytest.importorskip("gradio")
     assert app.build(models) is not None
+
+
+def test_page_has_no_instructions_box(models):
+    import gradio as gr
+    page = app.build(models)
+    boxes = [b for b in page.blocks.values() if isinstance(b, gr.Textbox)]
+    assert boxes == []  # closures always follow the photo, so a free-text box would promise too much
+    labels = [getattr(b, "label", None) for b in page.blocks.values()]
+    assert "Mannequin" in labels and "Garment type" in labels

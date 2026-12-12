@@ -13,6 +13,7 @@ LIMITS = {
     "missing_garment_px": (150, "max"),         # bare mannequin showing through holes in the garment
     "waist_roughness_px": (3.0, "max"),         # legwear: a ragged or hidden waistband
     "side_gap_px": (3, "max"),                  # strips of mannequin left beside the garment
+    "neck_sliver_px": (15, "max"),              # tops: smudged fabric poking into the neck opening
     "drift_px": (1.0, "max"),                   # how far the model moved the mannequin
     "render_colour_error": (30.0, "max"),       # how far off the render's colour was before correction
     "product_similarity": (0.30, "min"),        # CLIP likeness to the product photo; varies by type, so mainly ranks attempts
@@ -20,7 +21,8 @@ LIMITS = {
 # Likeness to the product weighs most: fidelity is 35% of the brief's score, and every check above it is a defect
 WEIGHTS = {"segmentation_confidence": 40, "uncovered_old_clothes_px": 0.02, "missing_garment_px": 0.02,
            "waist_roughness_px": 2.0,
-           "side_gap_px": 0.5, "drift_px": 2.0, "render_colour_error": 0.2, "product_similarity": 100}
+           "side_gap_px": 0.5, "neck_sliver_px": 0,  # flag only: clean attempts keep their ranking
+           "drift_px": 2.0, "render_colour_error": 0.2, "product_similarity": 100}
 
 
 def old_clothes(base: np.ndarray) -> np.ndarray:
@@ -89,6 +91,32 @@ def missing_garment(base: np.ndarray, alpha: np.ndarray) -> int:
     return int(holes.sum())
 
 
+TOPS = ("polo", "half_zip", "hoodie")
+NECK = (180, 360, 460, 660)  # rows and columns of the neck opening on the supplied mannequin
+NECK_SLIVER = 11             # px: fabric thinner than this poking into the opening is a smudge, not a collar
+
+
+def neck_slivers(base: np.ndarray, alpha: np.ndarray, key: str) -> int:
+    """Thin slivers of garment poking into the neck opening, px.
+
+    The image model sometimes smears the collar into the opening; the cut-out then follows the smear,
+    so both PNGs get a ragged hook of half-coloured fabric. A real collar edge is wide and smooth.
+    On the six supplied tops a clean neck measures 0-9 px; the smeared sage half-zip 23 and 68 px.
+    """
+    if key not in TOPS:
+        return 0
+    r0, r1, c0, c1 = NECK
+    solid = (alpha > 127).astype(np.uint8)
+    window = np.zeros_like(solid)
+    window[r0:r1, c0:c1] = 1
+    tee = old_clothes(base)
+    opening = (1 - solid) & tee & window
+    near = cv2.dilate(opening.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (NECK_SLIVER, NECK_SLIVER))
+    thin = (solid > 0) & ~(cv2.morphologyEx(solid, cv2.MORPH_OPEN, kernel) > 0)
+    return int((thin & near & tee).sum())
+
+
 def waist_roughness(alpha: np.ndarray, key: str) -> float:
     """How far the top edge of legwear strays from a smooth curve, px (belt loops ignored)."""
     if key not in LOWER:
@@ -113,6 +141,7 @@ def checks(base: np.ndarray, layer: np.ndarray, report: dict, key: str, similari
         "missing_garment_px": missing_garment(base, alpha),
         "waist_roughness_px": round(waist_roughness(alpha, key), 1),
         "side_gap_px": report.get("side_gap_px", 0),
+        "neck_sliver_px": neck_slivers(base, alpha, key),
         "drift_px": report.get("drift_px", 0.0),
         "render_colour_error": report.get("colour_error_before", 0.0),
     }

@@ -127,10 +127,8 @@ python -m vton.app --demo     # any PC, no GPU
 
 Open http://localhost:7860, then:
 1. Upload the product photo (JPEG or PNG), or click one of the three examples.
-2. Check the garment type: detected automatically, can be changed.
-3. Optional: add an instruction, e.g. "sleeves slightly longer". Closures (zips, buttons) always stay as in
-   the photo; see the [explanation](docs/EXPLANATION.md).
-4. Press **Generate**. The page shows both PNGs, the overlay check, the status with its reasons and all three
+2. Check the mannequin and the garment type (detected automatically, can be changed).
+3. Press **Generate**. The page shows both PNGs, the overlay check, the status with its reasons and all three
    attempts, with download buttons for both PNGs.
 
 ### Command line
@@ -142,7 +140,7 @@ python -m vton.cli assets/Mens_Virtual_Try_On_Assets/products/07_men_shorts/ston
 | Option | Default |
 |---|---|
 | `--category KEY` | detected from the photo. Keys: `polo`, `half_zip`, `hoodie`, `pants`, `jogger`, `trousers`, `shorts`, `belt`, `socks`, `cap`, `beanie` |
-| `--instructions TEXT` | none |
+| `--instructions TEXT` | none. Added to the prompt; closures (zips, buttons) always stay as in the photo |
 | `--mannequin FILE` | `men_mannequin.png` |
 | `--out DIR` | `outputs/cli` (files go in `DIR/<name>/`) |
 | `--name NAME` | product-color from the photo's name and type |
@@ -203,7 +201,8 @@ The status is **needs review**, with the reasons in plain words in `notes`, when
   or an uncertain outline;
 - **the best attempt fails a check:**
   - the mannequin's grey clothes show;
-  - there are holes in the garment, gaps beside it or a rough waistband;
+  - there are holes in the garment, gaps beside it, a rough waistband,
+    or smudged fabric poking into a top's neck opening;
   - the mannequin moved;
   - the colour is far from the photo, or the result looks too unlike the product.
 
