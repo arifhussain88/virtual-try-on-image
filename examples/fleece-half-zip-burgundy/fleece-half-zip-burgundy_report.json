@@ -1,0 +1,77 @@
+{
+  "product": "fleece-half-zip-burgundy",
+  "garment_type": "half-zip pullover",
+  "status": "pass",
+  "notes": [],
+  "chosen_attempt": 3,
+  "seconds": 48.9,
+  "output_size": [
+    1122,
+    1402
+  ],
+  "attempts": [
+    {
+      "attempt": 1,
+      "guide": "plain",
+      "seconds": 16.0,
+      "penalty": 38.7,
+      "flags": [],
+      "checks": {
+        "segmentation_confidence": 0.994,
+        "uncovered_old_clothes_px": 44,
+        "waist_roughness_px": 0.0,
+        "side_gap_px": 0,
+        "drift_px": 0.13,
+        "render_colour_error": 10.1,
+        "product_similarity": 0.647,
+        "missing_garment_px": 0
+      },
+      "colour_error_after": 0.2,
+      "opaque_pixels_match": true,
+      "overlay_identical": true,
+      "shirt_tuck_px": 0
+    },
+    {
+      "attempt": 2,
+      "guide": "plain",
+      "seconds": 15.8,
+      "penalty": 33.86,
+      "flags": [],
+      "checks": {
+        "segmentation_confidence": 0.994,
+        "uncovered_old_clothes_px": 22,
+        "waist_roughness_px": 0.0,
+        "side_gap_px": 0,
+        "drift_px": 0.13,
+        "render_colour_error": 10.6,
+        "product_similarity": 0.692,
+        "missing_garment_px": 0
+      },
+      "colour_error_after": 0.2,
+      "opaque_pixels_match": true,
+      "overlay_identical": true,
+      "shirt_tuck_px": 0
+    },
+    {
+      "attempt": 3,
+      "guide": "plain",
+      "seconds": 16.1,
+      "penalty": 32.34,
+      "flags": [],
+      "checks": {
+        "segmentation_confidence": 0.994,
+        "uncovered_old_clothes_px": 0,
+        "waist_roughness_px": 0.0,
+        "side_gap_px": 0,
+        "drift_px": 0.11,
+        "render_colour_error": 10.4,
+        "product_similarity": 0.702,
+        "missing_garment_px": 0
+      },
+      "colour_error_after": 0.2,
+      "opaque_pixels_match": true,
+      "overlay_identical": true,
+      "shirt_tuck_px": 0
+    }
+  ]
+}
