@@ -51,7 +51,6 @@ photo ─► checks on the photo ─► garment type (auto, editable)
   Shading and texture are kept, and the colour error after matching is under 1 (ΔE) on all 22 results.
 - **Details:** the prompt asks for the exact seams, stitching, closures, pockets and hardware. Closures stay as
   in the photo unless the Instructions line says otherwise (for example "zip fully closed").
-- **Detail views:** up to two extra close-up photos can be passed to the model as extra references.
 
 ## Masking and edges
 
@@ -154,8 +153,6 @@ Measured on a Kaggle T4, after the models are loaded:
   timed separately.
 - **One attempt instead of three:** this would take roughly a third of the time, but then nothing can be chosen
   between.
-- **Detail photos:** each one makes the image the model reads larger. The estimated cost is 15–25 s per product,
-  which hasn't been measured.
 
 ## Cost
 
@@ -169,6 +166,5 @@ Measured on a Kaggle T4, after the models are loaded:
 - **One mannequin:** only `men_mannequin.png` is supported. The garment regions are measured on it; another
   mannequin gives a clear error rather than a bad result.
 - **Garment types:** the 11 types in the brief's assets.
-- **Detail views:** tested with stand-in models; not yet measured on the real model.
 - **Product similarity** is a coarse check. It ranks attempts well, but fine details like a pocket shape are
   judged by eye in the preview.

@@ -11,7 +11,7 @@ They show the layout and workflow only: nothing is generated in the browser.
 | Version | File | What changed |
 |---|---|---|
 | 1. First draft | [versions/v1_first_draft.html](versions/v1_first_draft.html) | Product grid, category, 3 candidates, before/after slider, report.json panel |
-| 2. Full featured | [versions/v2_full_featured.html](versions/v2_full_featured.html) | Every item of the brief plus extras: detail photos, closure field, five views, 400% zoom, edge markers |
+| 2. Full featured | [versions/v2_full_featured.html](versions/v2_full_featured.html) | Every item of the brief plus extras: closure field, five views, 400% zoom, edge markers |
 | 3. Current | [index.html](index.html) | Cut back to what the brief asks for: one upload, mannequin choice, category, Mannequin PNG / Transparent PNG / Overlay check, 200% edge zoom, review flags, both downloads |
 
 To view one, serve this folder and open the file, for example:

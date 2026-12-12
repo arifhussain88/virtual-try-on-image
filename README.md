@@ -111,7 +111,7 @@ python -m vton.app --demo     # any PC, no GPU
 Open http://localhost:7860, then:
 1. Upload the product photo (JPEG or PNG), or click one of the three examples.
 2. Check the garment type: detected automatically, can be changed.
-3. Optional: add an instruction, e.g. "zip fully closed".
+3. Optional: add an instruction, e.g. "zip fully closed". It wins over the photo where they differ.
 4. Press **Generate**. The page shows both PNGs, the overlay check, the status with its reasons and all three
    attempts, with download buttons for both PNGs.
 
@@ -145,8 +145,7 @@ They run on a CPU with stand-in models, plus a tiny random image model for the r
 ## Inputs
 
 - **Photo:** one garment, JPEG or PNG, plain front-on studio shot, shortest side at least 400 px (600 px or more
-  for reliable fine detail). The pipeline can also take up to 2 close-ups of the same product
-  (`TryOn.run(..., details=[...])`); the page and the CLI take the front photo only.
+  for reliable fine detail).
 - **Mannequin:** `assets/Mens_Virtual_Try_On_Assets/00_mannequin/men_mannequin.png`. The garment regions are
   measured on it; any other gives a clear error.
 - **Garment types:** polo, half-zip, hoodie, pants, joggers, trousers, shorts, belt, socks, cap, beanie.

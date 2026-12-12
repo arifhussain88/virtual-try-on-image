@@ -1,18 +1,20 @@
 # Examples
 
-The three examples the brief asks for, made by the pipeline with no retouching. Each folder holds the two
-outputs, a preview sheet and the run's report.
+The three examples the brief asks for, made by the pipeline with no retouching. Each folder is complete on its
+own: the product photo, the mannequin reference, both output PNGs, an overlay preview and the run's report.
 
 | Brief | Example | Product photo | Result |
 |---|---|---|---|
-| Short-sleeved top | Midnight piqué polo | [midnight_pique.png](../assets/Mens_Virtual_Try_On_Assets/products/01_men_polo/midnight_pique.png) | [pique-polo-midnight/](pique-polo-midnight/) |
-| Zippered midlayer | Burgundy fleece half-zip | [burgundy_fleece.png](../assets/Mens_Virtual_Try_On_Assets/products/02_men_half_zip_midlayer/burgundy_fleece.png) | [fleece-half-zip-burgundy/](fleece-half-zip-burgundy/) |
-| Shorts or trousers | Forest technical shorts | [forest_technical.png](../assets/Mens_Virtual_Try_On_Assets/products/07_men_shorts/forest_technical.png) | [technical-shorts-forest/](technical-shorts-forest/) |
+| Short-sleeved top | Midnight piqué polo | [product_midnight_pique.png](pique-polo-midnight/product_midnight_pique.png) | [pique-polo-midnight/](pique-polo-midnight/) |
+| Zippered midlayer | Burgundy fleece half-zip | [product_burgundy_fleece.png](fleece-half-zip-burgundy/product_burgundy_fleece.png) | [fleece-half-zip-burgundy/](fleece-half-zip-burgundy/) |
+| Shorts or trousers | Forest technical shorts | [product_forest_technical.png](technical-shorts-forest/product_forest_technical.png) | [technical-shorts-forest/](technical-shorts-forest/) |
 
 In each folder:
 
 | File | What |
 |---|---|
+| `product_*.png` | the product photo the run started from (copied from `assets/`) |
+| `mannequin_reference.png` | the supplied mannequin, 1122×1402 (copied from `assets/`) |
 | `*_mannequin.png` | the garment worn on the supplied mannequin, 1122×1402 |
 | `*_transparent.png` | the same garment on transparency, 1122×1402, lined up with the mannequin PNG |
 | `*_preview.png` | product photo, mannequin PNG, and the transparent PNG on checkerboard, white, dark and the original mannequin |
