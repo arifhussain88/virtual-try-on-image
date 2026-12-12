@@ -188,7 +188,7 @@ For a photo `olive_cargo.png` detected as pants, the folder `cargo-pants-olive/`
 |---|---|
 | `cargo-pants-olive_mannequin.png` | garment on the mannequin, 1122×1402 RGB |
 | `cargo-pants-olive_transparent.png` | the same garment, 1122×1402 RGBA |
-| `cargo-pants-olive_preview.png` | product, mannequin PNG, and the transparent PNG on checkerboard, white, dark and the original base |
+| `cargo-pants-olive_preview.png` | product photo, then the transparent PNG unmoved on the mannequin PNG, the original base, white and dark |
 | `cargo-pants-olive_report.json` | status, notes, chosen attempt, time, and every attempt's checks |
 | `cargo-pants-olive_attempt1_mannequin.png`, `_attempt1_render.png` … | each attempt and its raw render, for comparison |
 

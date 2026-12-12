@@ -158,27 +158,21 @@ class TryOn:
 
 
 def preview(base, photo, best) -> Image.Image:
-    """Labelled sheet: product, result, and the transparent layer on checkerboard, white, dark and the original base."""
+    """Overlay sheet: the product photo, then the transparent layer at the same canvas coordinates on the mannequin
+    PNG, on the original base, on white and on dark (the alignment and edge checks the brief asks for)."""
     layer = Image.fromarray(best["layer"])
     ys, xs = np.nonzero(best["layer"][..., 3] > 20)
     pad = 60
     box = (max(0, xs.min() - pad), max(0, ys.min() - pad),
            min(base.shape[1], xs.max() + pad), min(base.shape[0], ys.max() + pad))
-    board = Image.new("RGBA", layer.size, "white")
-    draw = ImageDraw.Draw(board)
-    for y in range(0, layer.height, 16):
-        for x in range((y // 16) % 2 * 16, layer.width, 32):
-            draw.rectangle([x, y, x + 15, y + 15], fill=(214, 214, 214, 255))
-
     def on(background):
         return Image.alpha_composite(background, layer).convert("RGB").crop(box)
 
     tiles = [("Product photo", photo.convert("RGB")),
-             ("Mannequin PNG", Image.fromarray(best["mannequin"]).crop(box)),
-             ("Transparent PNG", on(board)),
+             ("On the mannequin PNG", on(Image.fromarray(best["mannequin"]).convert("RGBA"))),
+             ("On the original base", on(Image.fromarray(base).convert("RGBA"))),
              ("On white", on(Image.new("RGBA", layer.size, (255, 255, 255, 255)))),
-             ("On dark", on(Image.new("RGBA", layer.size, (28, 28, 28, 255)))),
-             ("On the original base", on(Image.fromarray(base).convert("RGBA")))]
+             ("On dark", on(Image.new("RGBA", layer.size, (28, 28, 28, 255))))]
     h, caption, gap = 600, 34, 24
     tiles = [(name, im.resize((round(im.width * h / im.height), h), Image.LANCZOS)) for name, im in tiles]
     sheet = Image.new("RGB", (sum(im.width for _, im in tiles) + gap * (len(tiles) - 1), h + caption), "white")

@@ -260,8 +260,8 @@ def build(models: Models):
                                              interactive=False, elem_id="transparent")
                     with gr.Tab("Overlay check"):
                         out_preview = gr.Image(type="filepath", format="png", show_label=False, interactive=False)
-                        gr.Markdown("The transparent PNG on white, on dark and on the original mannequin: "
-                                    "edges and alignment can be checked at full size (open the image).")
+                        gr.Markdown("The transparent PNG, unmoved, on the mannequin PNG, on the original "
+                                    "mannequin, on white and on dark. Open the image to check edges at full size.")
                 with gr.Accordion(f"All {ATTEMPTS} attempts", open=False):
                     attempts = gr.Gallery(columns=ATTEMPTS, height=360, show_label=False, object_fit="contain")
             with gr.Column(scale=3, min_width=260):
