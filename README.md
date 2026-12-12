@@ -17,7 +17,7 @@ The image model needs an NVIDIA GPU with 16 GB. A free Kaggle T4 is enough; all 
 
 ### Fastest: copy the public notebook to your Kaggle account
 
-The [public upload-page notebook](https://www.kaggle.com/code/sayedarifhussain/notebook04d7a7cf0c) already has
+The [public upload-page notebook](https://www.kaggle.com/code/sayedarifhussain/notebook9180625559) already has
 the [image dataset](https://www.kaggle.com/datasets/sayedarifhussain/virtual-image-try-on) attached.
 
 1. Open the notebook and click **Copy & Edit**. This makes your own copy, which runs on your account's free GPU
