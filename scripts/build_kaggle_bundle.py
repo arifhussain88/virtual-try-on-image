@@ -1,4 +1,9 @@
-"""Write the Kaggle pipeline notebook (carries its own code) and the image zip it needs as input."""
+"""Write the Kaggle pipeline notebook (carries its own code) and the image zip it needs as input.
+
+    python scripts/build_kaggle_bundle.py         # notebooks/kaggle_run_v<VERSION>.ipynb + dist/vton_bundle.zip
+    python scripts/build_kaggle_bundle.py --app   # notebooks/kaggle_app.ipynb: the upload page with a public link
+"""
+import argparse
 import ast
 import json
 import zipfile
@@ -7,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).parents[1]
 
 VERSION = 7
+APP_NEEDS = [r for r in (ROOT / "requirements.txt").read_text().split() if r.startswith("gradio")]
 
 INTRO = """# Virtual try-on: legwear (version 7)
 Before running: **Accelerator = GPU T4 x2**, **Internet = On**, and the image dataset added as input (same one as before).
@@ -116,13 +122,34 @@ zip_results()
 print("Done. Download vton_final_v7.zip (small) or vton_results_v7.zip (everything) from the Output panel.")"""
 
 
-def build_notebook() -> dict:
+APP_INTRO = """# Virtual try-on: upload page
+Starts the Gradio page on Kaggle's GPU and prints a public **share link** (`https://....gradio.live`) to open in any browser.
+
+Before running: **Accelerator = GPU T4 x2**, **Internet = On**, and the image dataset added as input (same one as before).
+Then **Run all** and keep this tab open: the page works while the session runs (not with Save & Run All, which
+stops when the cells finish). Loading the models takes a few minutes, plus downloads on the first run.
+
+- Anyone with the link can use the page (and this GPU session) until the session stops; don't post it publicly.
+- One product at a time: 3 attempts take about 3 minutes on a T4. Other visitors wait in line.
+- Typed instructions load the text model again for that prompt (first test: half-zip with an instruction 180 s, polo without 169 s).
+- Results are also saved under `/kaggle/working/code/outputs/app/`."""
+
+APP_RUN = """# 4. Load the models and start the page
+from vton import app
+app.use_assets(ASSETS)
+models = app.load_models()
+app.launch(models, share=True)  # the share link is printed below; the page stops when this session ends"""
+
+
+def build_notebook(app=False) -> dict:
     files = {f"vton/{f.name}": f.read_text(encoding="utf-8") for f in sorted((ROOT / "vton").glob("*.py"))}
     literal = "{\n" + "".join(f"    {k!r}: {v!r},\n" for k, v in files.items()) + "}"
-    pip = "# 1. Install\n!pip install -q " + " ".join(
-        f'"{r}"' for r in (ROOT / "requirements-gpu.txt").read_text().split())
-    sources = [("markdown", INTRO), ("code", pip), ("code", GPU), ("code", CODE.replace("__FILES__", literal)),
-               ("code", SETUP), ("code", RUN), ("code", SHOW)]
+    needs = (ROOT / "requirements-gpu.txt").read_text().split() + (APP_NEEDS if app else [])
+    pip = "# 1. Install\n!pip install -q " + " ".join(f'"{r}"' for r in needs)
+    code = CODE.replace("__FILES__", literal)
+    sources = ([("markdown", APP_INTRO), ("code", pip), ("code", GPU), ("code", code), ("code", APP_RUN)] if app else
+               [("markdown", INTRO), ("code", pip), ("code", GPU), ("code", code),
+                ("code", SETUP), ("code", RUN), ("code", SHOW)])
     cells = []
     for i, (kind, text) in enumerate(sources):
         if kind == "code" and text is not pip:
@@ -135,7 +162,15 @@ def build_notebook() -> dict:
             "language": "python"}, "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--app", action="store_true", help="the upload page notebook instead of the batch run")
+    args = parser.parse_args(argv)
+    if args.app:
+        nb = ROOT / "notebooks/kaggle_app.ipynb"
+        nb.write_text(json.dumps(build_notebook(app=True), indent=1), encoding="utf-8")
+        print(nb)
+        return
     nb = ROOT / f"notebooks/kaggle_run_v{VERSION}.ipynb"
     nb.write_text(json.dumps(build_notebook(), indent=1), encoding="utf-8")
     bundle = ROOT / "dist/vton_bundle.zip"

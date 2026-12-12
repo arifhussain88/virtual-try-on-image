@@ -71,6 +71,17 @@ def test_generate_saves_both_pngs_and_reports_the_checks(tmp_path, models):
     assert len(app.attempt_gallery(result)) == len(result["candidates"])
 
 
+def test_progress_reaches_a_tracker_that_counts_as_false(tmp_path, models):
+    class Tracker(list):  # like gr.Progress: empty, so bool() is False
+        def __call__(self, fraction, desc=None):
+            self.append(desc)
+
+    tracker = Tracker()
+    assert not tracker
+    app.generate(models, str(SHORTS), "men_mannequin.png", "Shorts", progress=tracker, out=tmp_path)
+    assert "Attempt 1 of 3: rendering" in tracker and tracker[-1] == "Checking the results"
+
+
 def test_tops_do_not_list_the_waistband_check(tmp_path, models):
     polo = PRODUCTS / "01_men_polo" / "midnight_pique.png"
     result, _, _ = app.generate(models, str(polo), "men_mannequin.png", "Polo shirt", out=tmp_path)

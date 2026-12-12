@@ -1,4 +1,5 @@
 """Per-category edit regions and prompts for the supplied mannequin (1122x1402)."""
+import re
 from dataclasses import dataclass
 
 import cv2
@@ -179,13 +180,21 @@ def guide_image(base: np.ndarray, key: str) -> np.ndarray:
     return np.where(edit_mask(base, key)[..., None] > 0, guide, base)
 
 
+CLOSURE_SENTENCE = " Closures stay exactly as open or closed as in image 2."
+# An instruction about a closure replaces the sentence above, so the two never disagree
+CLOSURE_WORDS = re.compile(r"\b(un)?(zip\w*|button\w*|fasten\w*|snap\w*|clos\w*|open\w*|tied|untied)\b", re.I)
+
+
 def build_prompt(key: str, instructions: str = "") -> str:
+    """The prompt for one garment type. Typed instructions win over the photo where they differ."""
     cat = CATEGORIES[key]
-    extra = f" {instructions.strip().rstrip('.')}." if instructions.strip() else ""
+    instructions = instructions.strip().rstrip(".")
+    closures = "" if CLOSURE_WORDS.search(instructions) else CLOSURE_SENTENCE
+    extra = f" Follow this instruction even where image 2 differs: {instructions}." if instructions else ""
     return (
         f"Dress the mannequin in image 1 in the exact {cat.label} from image 2, {cat.fit}. "
         f"Copy the {cat.label} from image 2 faithfully: same colour, fabric texture, seams, stitching, "
-        "collar, closures, pockets and hardware. Closures stay exactly as open or closed as in image 2."
+        f"collar, closures, pockets and hardware.{closures}"
         f"{extra} Natural fabric folds that follow the body. Keep the mannequin's pose, proportions, "
         "position, matte grey surface, lighting and plain cream background unchanged. "
         "Studio catalogue photo, sharp fabric detail."

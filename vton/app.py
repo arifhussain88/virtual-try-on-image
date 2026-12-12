@@ -3,6 +3,7 @@
     python -m vton.app            # GPU: loads FLUX.2 klein, SAM 2.1 and CLIP (Kaggle T4)
     python -m vton.app --share    # the same, with a public link (needed on Kaggle)
     python -m vton.app --demo     # any PC: stand-in renderer, to check the page itself (no AI model)
+    --assets DIR                  # where the supplied images are, if not in ./assets (Kaggle: /kaggle/input/...)
 
 The work is done by vton.pipeline.TryOn; this file only reads the inputs and lays out the results.
 """
@@ -20,7 +21,11 @@ from .pipeline import GUIDED_PROMPT, TryOn, output_name, save
 from .place import GUIDED, PLACED
 
 ROOT = Path(__file__).resolve().parents[1]
-MANNEQUINS = ROOT / "assets" / "Mens_Virtual_Try_On_Assets" / "00_mannequin"
+ASSETS = ROOT / "assets" / "Mens_Virtual_Try_On_Assets"
+MANNEQUINS = ASSETS / "00_mannequin"
+# One-click examples: the three the brief asks for (a short-sleeved top, a zippered midlayer, shorts)
+EXAMPLES = {"Polo shirt": "01_men_polo/midnight_pique.png", "Half-zip": "02_men_half_zip_midlayer/burgundy_fleece.png",
+            "Shorts": "07_men_shorts/stone_chino.png"}
 CALIBRATED = {"men_mannequin.png"}  # the garment regions in categories.py are measured on these
 OUT = ROOT / "outputs" / "app"
 ATTEMPTS = 3
@@ -80,6 +85,18 @@ def demo_models() -> Models:
     return Models(DemoRenderer(), DemoSegmenter, embed=lambda prompt: prompt, demo=True)
 
 
+def use_assets(folder):
+    """Read the mannequins and examples from another copy of the supplied images."""
+    global ASSETS, MANNEQUINS
+    ASSETS = Path(folder)
+    MANNEQUINS = ASSETS / "00_mannequin"
+
+
+def example_photos() -> dict:
+    """Label -> path, for the examples present in the image folder."""
+    return {label: str(ASSETS / "products" / e) for label, e in EXAMPLES.items() if (ASSETS / "products" / e).is_file()}
+
+
 def mannequin_choices() -> list:
     return sorted(p.name for p in MANNEQUINS.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg"))
 
@@ -112,7 +129,7 @@ def detect(models: Models, path):
     return label, f"Auto-detected, {chance:.0%} sure. Change it if it's wrong."
 
 
-def generate(models: Models, path, mannequin, type_label, instructions="", progress=None, out=OUT):
+def generate(models: Models, path, mannequin, type_label, instructions="", progress=None, out=None):
     """Run TryOn and save its files. Returns the result, the file paths and the output name."""
     photo = read_photo(path)
     base = load_mannequin(mannequin)
@@ -124,12 +141,12 @@ def generate(models: Models, path, mannequin, type_label, instructions="", progr
 
     def step(message):
         done[0] += 1
-        if progress:
+        if progress is not None:  # not "if progress": gr.Progress has a length of 0, so it counts as false
             progress(min(done[0] / steps, 0.98), desc=message)
 
     result = models.tryon(base).run(photo, key, instructions or "", ATTEMPTS, progress=step)
     name = output_name(Path(path).stem, key)
-    folder = Path(out) / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}"
+    folder = Path(out or OUT) / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}"
     save(result, base, photo, folder, name)
     files = {kind: folder / f"{name}_{kind}.png" for kind in ("mannequin", "transparent", "preview")}
     return result, files, name
@@ -222,6 +239,10 @@ def build(models: Models):
             with gr.Column(scale=4, min_width=300):
                 photo = gr.File(label="Product photo (JPEG or PNG, one garment)")  # any file: load_photo explains what is wrong
                 photo_error = gr.Markdown()
+                examples = example_photos()
+                if examples:
+                    gr.Examples([[p] for p in examples.values()], inputs=[photo], label="Or try an example",
+                                example_labels=list(examples))
                 choices = mannequin_choices()
                 mannequin = gr.Dropdown(choices, value=next(iter(CALIBRATED & set(choices)), None), label="Mannequin")
                 garment = gr.Dropdown(list(TYPES), value=None, label="Garment type", info="Upload a photo and the type is detected.")
@@ -259,11 +280,20 @@ def main(argv=None):
     parser.add_argument("--demo", action="store_true", help="stand-in renderer, no GPU models")
     parser.add_argument("--share", action="store_true", help="public link (Kaggle)")
     parser.add_argument("--port", type=int, default=7860)
+    parser.add_argument("--assets", help="folder of the supplied images (holds 00_mannequin and products)")
     args = parser.parse_args(argv)
+    if args.assets:
+        use_assets(args.assets)
+    launch(demo_models() if args.demo else load_models(), share=args.share, port=args.port)
+
+
+def launch(models: Models, share=False, port=None):
+    """Start the page. In a notebook (Kaggle) it returns at once and the page runs while the session lasts."""
     import gradio as gr
-    models = demo_models() if args.demo else load_models()
-    build(models).queue().launch(share=args.share, server_port=args.port, css=CSS, allowed_paths=[str(OUT)],
-                                 theme=gr.themes.Soft(primary_hue="indigo"))
+    OUT.mkdir(parents=True, exist_ok=True)
+    return build(models).queue().launch(share=share, server_port=port, inline=False,  # no inline frame in a notebook
+                                        css=CSS, allowed_paths=[str(OUT), str(ASSETS)],
+                                        theme=gr.themes.Soft(primary_hue="indigo"))
 
 
 if __name__ == "__main__":
