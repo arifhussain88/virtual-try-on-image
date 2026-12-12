@@ -25,7 +25,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("photo", help="front photo of one garment, JPEG or PNG")
     p.add_argument("--category", choices=list(CATEGORIES), metavar="KEY",
                    help="garment type (default: detected from the photo)")
-    p.add_argument("--instructions", default="", metavar="TEXT", help='optional, e.g. "collar buttoned"')
+    p.add_argument("--instructions", default="", metavar="TEXT", help='optional, e.g. "sleeves slightly longer"')
     p.add_argument("--mannequin", default="men_mannequin.png", metavar="FILE", help="file in the 00_mannequin folder")
     p.add_argument("--assets", metavar="DIR",
                    help="folder of the supplied images, if not ./assets/Mens_Virtual_Try_On_Assets")

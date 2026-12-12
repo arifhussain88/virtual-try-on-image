@@ -111,7 +111,8 @@ python -m vton.app --demo     # any PC, no GPU
 Open http://localhost:7860, then:
 1. Upload the product photo (JPEG or PNG), or click one of the three examples.
 2. Check the garment type: detected automatically, can be changed.
-3. Optional: add an instruction, e.g. "zip fully closed". It wins over the photo where they differ.
+3. Optional: add an instruction, e.g. "sleeves slightly longer". Closures (zips, buttons) always stay as in
+   the photo; see the [explanation](docs/EXPLANATION.md).
 4. Press **Generate**. The page shows both PNGs, the overlay check, the status with its reasons and all three
    attempts, with download buttons for both PNGs.
 

@@ -50,7 +50,9 @@ photo ─► checks on the photo ─► garment type (auto, editable)
   light so its typical colour equals the product's, measured inside the product's outline in its photo.
   Shading and texture are kept, and the colour error after matching is under 1 (ΔE) on all 22 results.
 - **Details:** the prompt asks for the exact seams, stitching, closures, pockets and hardware. Closures stay as
-  in the photo unless the Instructions line says otherwise (for example "zip fully closed").
+  in the photo. A typed instruction can't change them: on the GPU, "zip fully closed" left the half-zip open in
+  all three attempts, even with the instruction placed first and repeated, because the 4-step model copies the
+  product photo closely.
 
 ## Masking and edges
 

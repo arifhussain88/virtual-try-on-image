@@ -247,7 +247,7 @@ def build(models: Models):
                 mannequin = gr.Dropdown(choices, value=next(iter(CALIBRATED & set(choices)), None), label="Mannequin")
                 garment = gr.Dropdown(list(TYPES), value=None, label="Garment type", info="Upload a photo and the type is detected.")
                 instructions = gr.Textbox(label="Instructions (optional)", max_lines=1,
-                                          placeholder="e.g. collar buttoned, sleeves slightly longer")
+                                          placeholder="e.g. sleeves slightly longer")
                 run = gr.Button("Generate", variant="primary")
                 gr.Markdown(f"{ATTEMPTS} attempts are made and the best one is kept.")
             with gr.Column(scale=7, min_width=360):

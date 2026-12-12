@@ -1,24 +1,20 @@
-"""Typed instructions win over the product photo."""
-import pytest
+"""Closures follow the product photo; typed instructions are added to the prompt.
 
-from vton.categories import CATEGORIES, CLOSURE_SENTENCE, build_prompt
+On the GPU (Kaggle, 2026-12-12) "zip fully closed" left the half-zip open in every attempt, even with the
+instruction placed first and repeated: the 4-step model copies the reference photo, so the prompt says so.
+"""
+from vton.categories import CATEGORIES, build_prompt
+
+CLOSURES = "Closures stay exactly as open or closed as in image 2."
 
 
-def test_without_instructions_closures_follow_the_photo():
+def test_closures_follow_the_photo_for_every_type():
     for key in CATEGORIES:
-        prompt = build_prompt(key)
-        assert CLOSURE_SENTENCE.strip() in prompt and "instruction" not in prompt
+        assert CLOSURES in build_prompt(key)
 
 
-@pytest.mark.parametrize("text", ["zip fully closed", "Unzipped halfway.", "collar buttoned", "top button open",
-                                  "jacket fastened", "drawcord tied"])
-def test_a_closure_instruction_replaces_the_photo_rule(text):
-    prompt = build_prompt("half_zip", text)
-    assert "Closures stay" not in prompt
-    assert f"Follow this instruction even where image 2 differs: {text.rstrip('.')}." in prompt
-
-
-@pytest.mark.parametrize("text", ["sleeves slightly longer", "relaxed fit", "hem a little lower"])
-def test_other_instructions_keep_the_closures_as_photographed(text):
-    prompt = build_prompt("polo", text)
-    assert CLOSURE_SENTENCE.strip() in prompt and f"differs: {text}." in prompt
+def test_instruction_is_added_after_the_copy_rules():
+    prompt = build_prompt("polo", "  sleeves slightly longer. ")
+    assert " sleeves slightly longer. " in prompt
+    assert prompt.index(CLOSURES) < prompt.index("sleeves slightly longer")
+    assert build_prompt("polo", "") == build_prompt("polo")
