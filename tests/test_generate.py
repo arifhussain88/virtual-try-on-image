@@ -57,6 +57,19 @@ def test_both_modes_and_precisions(setup, dtype):
         assert not np.array_equal(a, c), "seeds must differ"
 
 
+def test_detail_views_are_extra_references(setup, monkeypatch):
+    renderer, (image, mask, product, embeds) = setup
+    detail = Image.fromarray(np.random.default_rng(1).integers(0, 256, (40, 90, 3), np.uint8))
+    plain = renderer.render("inpaint", image, mask, product, embeds, seed=0)
+    seen = []
+    encode = renderer.pipe._encode_vae_image
+    monkeypatch.setattr(renderer.pipe, "_encode_vae_image", lambda image, **k: (seen.append(image.shape[0]), encode(image=image, **k))[1])
+    both = renderer.render("inpaint", image, mask, product, embeds, seed=0, details=[detail])
+    assert seen.count(1) >= 3 and max(seen) == 1  # mannequin, front view and detail view, each on its own
+    assert both.size == plain.size and not np.array_equal(both, plain)
+    assert renderer.render("edit", image, mask, product, embeds, seed=0, details=[detail]).size == (64, 96)
+
+
 def test_works_again_after_a_failure(setup, monkeypatch):
     renderer, args = setup
     renderer.render("inpaint", *args, seed=0)

@@ -6,13 +6,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 
-VERSION = 5
+VERSION = 6
 
-INTRO = """# Virtual try-on: all 22 products (version 5)
+INTRO = """# Virtual try-on: legwear (version 6)
 Before running: **Accelerator = GPU T4 x2**, **Internet = On**, and the image dataset added as input (same one as before).
-Then choose **Run all**. For each product it makes up to 3 attempts, checks them, keeps the best and saves both PNGs,
-a preview and a report. Caps and beanies use the product photo itself, so they take seconds. About 60 minutes in all.
-Results are saved in `/kaggle/working/vton_results_v5.zip`."""
+Easiest: **Save Version -> Save & Run All (Commit)**. It runs in the background, the browser can be closed, and the
+results stay in that version's **Output** tab. Or choose **Run all** and keep the tab open.
+
+It runs the 8 legwear products (pants, joggers, trousers, shorts): 3 attempts each, checks them, keeps the best.
+About 25 minutes plus model downloads. Set `ONLY = None` in cell 4 to run all 22 products.
+
+Results, updated after every product so part of them can be downloaded at any time:
+- `vton_final_v6.zip`: small, only the chosen PNGs, previews and reports
+- `vton_results_v6.zip`: everything, including every attempt"""
 
 GPU = """# 2. Check the GPU and find the images
 import torch
@@ -41,7 +47,7 @@ from PIL import Image
 from vton import generate
 from vton.categories import CATEGORIES, build_prompt
 from vton.io import load_photo
-from vton.pipeline import GUIDED_PROMPT, TryOn, save
+from vton.pipeline import GUIDED_PROMPT, TryOn, output_name, save
 from vton.place import GUIDED, PLACED
 from vton.quality import Similarity
 from vton.segment import Segmenter
@@ -52,9 +58,10 @@ FOLDER_KEY = {"01_men_polo": "polo", "02_men_half_zip_midlayer": "half_zip", "03
               "04_men_pants": "pants", "05_men_jogger_pants": "jogger", "06_men_trousers": "trousers",
               "07_men_shorts": "shorts", "08_men_belts": "belt", "09_men_socks": "socks", "10_men_caps": "cap",
               "11_men_beanies": "beanie"}
-PRODUCTS = sorted((ASSETS / "products").glob("*/*.png"))
+ONLY = ["pants", "jogger", "trousers", "shorts"]  # None = all 22 products
+PRODUCTS = [p for p in sorted((ASSETS / "products").glob("*/*.png")) if ONLY is None or FOLDER_KEY[p.parent.name] in ONLY]
 prompts = []
-for key in dict.fromkeys(FOLDER_KEY.values()):
+for key in dict.fromkeys(FOLDER_KEY[p.parent.name] for p in PRODUCTS):
     if key not in PLACED:
         prompts.append(build_prompt(key))
     if key in GUIDED:
@@ -66,10 +73,20 @@ tryon = TryOn(base, renderer, Segmenter(), embed=embeds.__getitem__, similarity=
 print(len(PRODUCTS), "products,", len(embeds), "prompts. Models loaded.")"""
 
 RUN = """# 5. Run every product: attempts, checks, best choice, both PNGs, preview and report
+import shutil, zipfile
+
+def zip_results():
+    (OUT / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
+    shutil.make_archive("/kaggle/working/vton_results_v6", "zip", OUT)
+    with zipfile.ZipFile("/kaggle/working/vton_final_v6.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(OUT.rglob("*")):
+            if f.is_file() and "_attempt" not in f.name:
+                z.write(f, f.relative_to(OUT).as_posix())
+
 summary = {}
 for path in PRODUCTS:
     key = FOLDER_KEY[path.parent.name]
-    name = f"{key}-{path.stem}"
+    name = output_name(path.stem, key)
     photo = load_photo(path)
     try:
         detected, chance = tryon.detect(photo)
@@ -82,7 +99,7 @@ for path in PRODUCTS:
         summary[name] = dict(error=repr(e)[:400])
         traceback.print_exc()
     print(name, summary[name], f"GPU peak {torch.cuda.max_memory_allocated() / 2**30:.1f} GB")
-(OUT / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
+    zip_results()  # after every product, so a stopped run still leaves results
 done = [r for r in summary.values() if "error" not in r]
 print(len(done), "of", len(summary), "done,", sum(r["status"] == "pass" for r in done), "passed all checks,",
       sum(r["detected_right"] for r in done), "garment types detected correctly")"""
@@ -95,8 +112,8 @@ for name, row in summary.items():
         print(name, row["status"], "attempt", row["chosen"], row["notes"])
         preview = Image.open(OUT / name / f"{name}_preview.png")
         display(preview.resize((preview.width // 2, preview.height // 2)))
-shutil.make_archive("/kaggle/working/vton_results_v5", "zip", OUT)
-print("Done. Download vton_results_v5.zip from the Output panel.")"""
+zip_results()
+print("Done. Download vton_final_v6.zip (small) or vton_results_v6.zip (everything) from the Output panel.")"""
 
 
 def build_notebook() -> dict:

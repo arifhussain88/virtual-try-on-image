@@ -17,6 +17,7 @@ STEPS = 4  # the distilled model is made for 4 steps
 REFERENCE_SIZE = (768, 768)
 DTYPE = torch.bfloat16
 PIPELINES = {"edit": Flux2KleinPipeline, "inpaint": Flux2KleinInpaintPipeline}
+MAX_DETAILS = 2  # each detail view adds about a fifth to the render time
 
 
 def free_memory():
@@ -96,19 +97,26 @@ class Renderer:
             self.pipe = PIPELINES[mode](**self.parts, is_distilled=True)
             if torch.cuda.is_available():
                 self.pipe.enable_model_cpu_offload()
+            if mode == "inpaint":  # this pipeline reads a list of references as one batch: give each its own place
+                prepare = self.pipe.prepare_image_latents
+                def separate(images, *args, **kwargs):
+                    return prepare([t[i:i + 1] for t in images for i in range(t.shape[0])], *args, **kwargs)
+                self.pipe.prepare_image_latents = separate
             self.mode = mode
 
     def render(self, mode: str, image: Image.Image, mask: Image.Image, product: Image.Image,
-               prompt_embeds: torch.Tensor, seed: int) -> Image.Image:
+               prompt_embeds: torch.Tensor, seed: int, details=()) -> Image.Image:
+        """details: optional close-up photos of the same product, shown to the model after the front view."""
         self._use(mode)
         product = product.resize(REFERENCE_SIZE, Image.LANCZOS)
+        references = [product] + [_fit(d.convert("RGB"), REFERENCE_SIZE) for d in list(details)[:MAX_DETAILS]]
         device = "cuda" if torch.cuda.is_available() else "cpu"
         args = dict(prompt_embeds=prompt_embeds.to(device, DTYPE), num_inference_steps=STEPS,
                     guidance_scale=1.0, generator=torch.Generator("cpu").manual_seed(seed))
         if mode == "edit":
-            args.update(image=[image, product], width=image.width, height=image.height)
+            args.update(image=[image, *references], width=image.width, height=image.height)
         else:
-            args.update(image=image, image_reference=product, mask_image=mask, strength=1.0)
+            args.update(image=image, image_reference=references if details else product, mask_image=mask, strength=1.0)
         done = False
         try:
             with safe_attention():
@@ -121,3 +129,13 @@ class Renderer:
         if np.asarray(out).std() < 3:
             raise RuntimeError("The model returned a blank image (numeric precision problem).")
         return out
+
+
+def _fit(photo: Image.Image, size) -> Image.Image:
+    """Scale a detail view to fit the reference size without distortion, on its own edge colour."""
+    edge = np.concatenate([np.asarray(photo)[[0, -1]].reshape(-1, 3), np.asarray(photo)[:, [0, -1]].reshape(-1, 3)])
+    canvas = Image.new("RGB", size, tuple(int(v) for v in np.median(edge, axis=0)))
+    photo = photo.copy()
+    photo.thumbnail(size, Image.LANCZOS)
+    canvas.paste(photo, ((size[0] - photo.width) // 2, (size[1] - photo.height) // 2))
+    return canvas

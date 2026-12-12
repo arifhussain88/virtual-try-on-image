@@ -2,10 +2,11 @@
 import cv2
 import numpy as np
 
-from .categories import CATEGORIES, edit_mask, body_mask, model_inputs
+from .categories import CATEGORIES, LOWER, WAIST, edit_mask, body_mask, model_inputs
 from .colour import match_colour
 from .compose import alignment_report, build_outputs
 from .cutout import add_accessories, complete_shape, soft_alpha, to_lab, to_native
+from .quality import old_clothes
 
 
 def measure_drift(reference: np.ndarray, render: np.ndarray, fixed: np.ndarray):
@@ -112,7 +113,7 @@ def cover_gaps(render, shape, body, scale, key):
     return render, shape
 
 
-def drop_background_specks(alpha, colour, background, largest=150):
+def drop_background_specks(alpha, colour, background, largest=150, backdrop=None):
     """Remove bits of pale backdrop caught in tight corners such as the underarm.
 
     Over the original backdrop they are cleared. Over the mannequin, clearing them would
@@ -125,13 +126,19 @@ def drop_background_specks(alpha, colour, background, largest=150):
     way = (lab[..., 0] - fabric[0]) / max(90 - fabric[0], 1)  # 0 fabric, 1 backdrop
     near = cv2.dilate(background.astype(np.uint8), np.ones((41, 41), np.uint8)) > 0
     pale = (way > 0.25) & (np.hypot(lab[..., 1], lab[..., 2]) < 14) & near & (alpha > 0)
+    # Leftover backdrop lies over the photo's backdrop or has its warm tint; a neutral highlight on the fabric
+    # (for example the folded end of a waistband) has neither and is kept
+    under = to_lab(backdrop) if backdrop is not None else None
+    tint = np.median(under[background][:, 1:], axis=0) if under is not None and background.any() else None
     clear = cv2.dilate((alpha < 0.5).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     n, labels, stats, _ = cv2.connectedComponentsWithStats(pale.astype(np.uint8), connectivity=8)
     specks = np.zeros_like(pale)
     for i in range(1, n):
         part = labels == i
         strong = part & (way > 0.5) & (alpha > 0.3)
-        if stats[i, cv2.CC_STAT_AREA] <= largest and strong.any() and (part & clear).any():
+        if (stats[i, cv2.CC_STAT_AREA] <= largest and strong.any() and (part & clear).any()
+                and (under is None or np.median(under[strong][:, 0]) > 80
+                     or np.linalg.norm(np.median(lab[strong][:, 1:], axis=0) - tint) < 1.5)):
             specks |= part
     if not specks.any():
         return alpha, colour
@@ -145,6 +152,64 @@ def drop_background_specks(alpha, colour, background, largest=150):
     nearest[index[source]] = colour[source]
     colour[specks] = nearest[index[specks]]
     return alpha, colour
+
+
+TUCK_ROWS = 28  # how far above the waistband the model's tucked shirt is kept
+
+
+def tuck_strip(base: np.ndarray, render: np.ndarray, alpha: np.ndarray, allowed: np.ndarray):
+    """Keep the shirt the model tucked into the waistband, in a strip just above the band.
+
+    The supplied mannequin wears a loose, untucked shirt; legwear on top of it otherwise looks as if the shirt
+    was cut off with scissors. Only rows above the band, across the band's width, fading out upwards and
+    sideways, are taken from the render, colour-matched to the original shirt. Returns (base, pixels changed).
+    """
+    solid = alpha > 127
+    band_rows = solid[WAIST - 30:WAIST + 50]
+    cols = np.flatnonzero(band_rows.any(axis=0))
+    if len(cols) < 50:
+        return base, 0
+    h, w = alpha.shape
+    top = np.full(w, -1)
+    for c in cols:
+        top[c] = WAIST - 30 + np.flatnonzero(band_rows[:, c])[0]
+    known = np.flatnonzero(top >= 0)
+    margin = 14
+    xs = np.arange(max(0, cols.min() - margin), min(w, cols.max() + margin + 1))
+    tops = np.interp(xs, known, top[known])  # carry the band top past its ends
+    tops = cv2.GaussianBlur(tops.reshape(1, -1).astype(np.float32), (0, 0), 3).ravel()
+    weight = np.zeros((h, w), np.float32)
+    ys = np.arange(h)[:, None]
+    rise = np.clip((ys - (tops[None, :] - TUCK_ROWS)) / (TUCK_ROWS - 6), 0, 1)
+    rise = rise * rise * (3 - 2 * rise)
+    rise[ys >= np.ceil(tops[None, :]) + 2] = 0  # rows below the band top stay as they are (the band covers them)
+    side = np.clip(np.minimum(xs - (cols.min() - margin), (cols.max() + margin) - xs) / margin, 0, 1)
+    weight[:, xs] = rise * side[None, :]
+    weight *= cv2.GaussianBlur(allowed.astype(np.float32), (0, 0), 3)  # only where the model drew
+    if weight.max() == 0:
+        return base, 0
+    # The model's shirt and backdrop may each be a shade off: match each to the photo separately
+    lab = to_lab(render)
+    # Take only shirt, or backdrop beside the body: never bare mannequin, which would open a gap above the band
+    usable = ((lab[..., 0] < 62) & (np.abs(lab[..., 1]) < 8)) | ((body_mask(base) == 0) & (lab[..., 0] >= 68))
+    usable = cv2.morphologyEx(usable.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(np.float32)
+    weight *= cv2.GaussianBlur(usable, (0, 0), 1.0)
+    strip = weight > 0.05
+    backdrop = (body_mask(base) == 0) & strip & (lab[..., 0] > 75)
+    shirt = old_clothes(base) & strip & (lab[..., 0] < 62)
+    fixed = render.astype(np.float32)
+    for part, near in ((shirt, lab[..., 0] < 68), (backdrop, lab[..., 0] >= 68)):
+        if part.sum() > 100:
+            gain = np.median(base[part].astype(float), axis=0) / np.maximum(np.median(render[part].astype(float), axis=0), 1)
+            fixed[near & strip] *= np.clip(gain, 0.85, 1.15)
+    # Where the outline itself moves (shirt in one, backdrop in the other), switch cleanly: a half blend shows a ghost
+    moved = strip & ((body_mask(base) > 0) != (lab[..., 0] < 68))
+    moved = cv2.dilate(moved.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    weight = np.where(moved, (weight > 0.5).astype(np.float32), weight)
+    weight = np.where(moved, cv2.GaussianBlur(weight, (0, 0), 0.8), weight)
+    blend = base * (1 - weight[..., None]) + np.clip(fixed, 0, 255) * weight[..., None]
+    out = np.round(blend).astype(np.uint8)
+    return out, int((np.abs(out.astype(int) - base.astype(int)).max(axis=2) > 2).sum())
 
 
 def finish(base: np.ndarray, render: np.ndarray, mask: np.ndarray, photo: np.ndarray, key: str,
@@ -167,6 +232,7 @@ def finish(base: np.ndarray, render: np.ndarray, mask: np.ndarray, photo: np.nda
         render = cv2.warpAffine(render, warp, size, flags=flags, borderMode=cv2.BORDER_REPLICATE)
         mask = cv2.warpAffine(mask.astype(np.uint8), warp, size, flags=cv2.INTER_NEAREST | cv2.WARP_INVERSE_MAP) > 0
 
+    tucked = cv2.resize(render, (x1 - x0, y1 - y0), interpolation=cv2.INTER_AREA)  # drift already corrected
     body = cv2.resize(body_mask(base)[y0:y1, x0:x1], size, interpolation=cv2.INTER_NEAREST) > 0
     mask = add_accessories(render, reference, mask, allowed, metal=key == "belt")
     shape = complete_shape(render, mask, allowed, ~body)
@@ -174,17 +240,25 @@ def finish(base: np.ndarray, render: np.ndarray, mask: np.ndarray, photo: np.nda
     shape &= allowed
     alpha, colour = soft_alpha(render, shape)
     alpha, colour = to_native(alpha, colour, (x1 - x0, y1 - y0))
-    alpha, colour = drop_background_specks(alpha, colour, body_mask(base)[y0:y1, x0:x1] == 0)
+    alpha, colour = drop_background_specks(alpha, colour, body_mask(base)[y0:y1, x0:x1] == 0,
+                                           backdrop=base[y0:y1, x0:x1])
     colour, report = match_colour(colour, alpha > 0.99, photo, product)
 
     full_colour = np.zeros_like(base)
     full_alpha = np.zeros(base.shape[:2], np.uint8)
     full_colour[y0:y1, x0:x1] = np.round(colour * 255)
     full_alpha[y0:y1, x0:x1] = np.round(alpha * 255)
-    full_alpha[(edit_mask(base, key) if region is None else region) == 0] = 0
-    mannequin, layer = build_outputs(base, full_colour, full_alpha)
+    region = edit_mask(base, key) if region is None else region
+    full_alpha[region == 0] = 0
+    shown, changed = base, 0
+    if key in LOWER:
+        full_render = base.copy()
+        full_render[y0:y1, x0:x1] = tucked
+        shown, changed = tuck_strip(base, full_render, full_alpha, region > 0)
+    mannequin, layer = build_outputs(shown, full_colour, full_alpha)
     left = [] if key in ("socks", "cap", "beanie") else side_gaps(full_alpha > 127, body_mask(base) > 0, 14, 12)
     report["side_gap_px"] = max((g[3] for g in left), default=0)
     report["drift_px"] = round(shift * scale, 2)
-    report.update(alignment_report(base, mannequin, layer))
+    report.update(alignment_report(shown, mannequin, layer))
+    report["shirt_tuck_px"] = changed  # shirt pixels taken from the render above the waistband (0: mannequin untouched)
     return mannequin, layer, report

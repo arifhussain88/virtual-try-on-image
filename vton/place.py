@@ -91,7 +91,31 @@ def legwear_guide(base: np.ndarray, photo: np.ndarray, mask: np.ndarray):
         h = ANKLE + 12 - y
     x = round((left + right) / 2 - (cols.min() + cols.max()) / 2 * scale)
     alpha, colour = _paste(alpha, colour, (w, h), (x, y), base.shape)
-    return _follow_legs(alpha, colour, _legs(base))
+    alpha, colour = _follow_legs(alpha, colour, _legs(base))
+    return _hide_inner_back(alpha), colour
+
+
+INNER_BACK = 8  # px: how deep the inside of the back waistband shows at the centre of a flat-laid product
+
+
+def _hide_inner_back(alpha):
+    """A flat-laid product shows the inside of its back waistband above the front one; worn, the body fills it.
+
+    Clear a thin curved strip at the top centre, so the shirt shows there and the model tucks it in.
+    """
+    solid = alpha > 0.5
+    cols = np.flatnonzero(solid[WAIST - 20:WAIST + 40].any(axis=0))
+    if len(cols) < 50:
+        return alpha
+    centre, half = (cols.min() + cols.max()) / 2, (cols.max() - cols.min()) / 2
+    out = alpha.copy()
+    rows = np.arange(alpha.shape[0], dtype=np.float32)
+    for c in cols:
+        top = np.flatnonzero(solid[:, c])[0]
+        dip = INNER_BACK * max(0.0, 1 - ((c - centre) / (half * 0.8)) ** 2)
+        if dip > 0.5:
+            out[:, c] *= np.clip((rows - top - dip + 1) / 2, 0, 1) * (rows < top + dip + 2) + (rows >= top + dip + 2)
+    return out
 
 
 def _legs(base: np.ndarray) -> np.ndarray:

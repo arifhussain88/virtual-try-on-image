@@ -3,3 +3,4 @@ transformers>=4.56
 accelerate
 safetensors
 pymatting
+scipy

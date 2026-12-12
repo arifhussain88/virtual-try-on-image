@@ -29,7 +29,8 @@ def product(folder, name):
 class FakeRenderer:
     """Returns what it was shown, so a product-guided attempt comes back as the placed product."""
 
-    def render(self, mode, image, mask, photo, embeds, seed):
+    def render(self, mode, image, mask, photo, embeds, seed, details=()):
+        self.details = list(details)
         return image
 
 
@@ -131,3 +132,67 @@ def test_unknown_type_and_empty_photo_are_refused(base):
         tryon.run(Image.new("RGB", (800, 800), (240, 240, 240)), "polo", progress=lambda m: None)
     with pytest.raises(InputError):
         tryon.run(load_photo(PRODUCTS / "01_men_polo" / "midnight_pique.png"), "kilt", progress=lambda m: None)
+
+
+def test_shirt_above_a_curved_waistband_is_not_a_gap(base):
+    alpha = np.zeros(base.shape[:2], np.uint8)
+    for x in range(420, 700):
+        top = 600 - round(14 * ((x - 560) / 140) ** 2)   # the band's ends rise higher than its middle
+        alpha[top:1260, x] = 255
+    alpha[1000:1260, 545:575] = 0                         # the gap between the legs
+    assert uncovered_old_clothes(base, alpha, "trousers") == 0
+    belt = np.zeros(base.shape[:2], np.uint8)
+    belt[596:630, 430:690] = 255
+    assert uncovered_old_clothes(base, belt, "belt") == 0
+    belt[605:620, 520:560] = 0                            # a hole in the belt itself
+    assert uncovered_old_clothes(base, belt, "belt") > 400
+
+
+def test_shorts_below_a_long_top_are_not_a_gap(base):
+    alpha = np.zeros(base.shape[:2], np.uint8)
+    alpha[230:640, 420:700] = 255                         # body, hem at 640
+    alpha[260:720, 330:420] = alpha[260:720, 700:790] = 255  # sleeves hanging past the hem
+    assert uncovered_old_clothes(base, alpha, "half_zip") == 0
+    alpha[500:530, 520:560] = 0                           # a real hole in the front
+    assert uncovered_old_clothes(base, alpha, "half_zip") > 800
+
+
+def test_all_supplied_photos_are_trusted_but_blurred_or_tiny_ones_are_flagged():
+    from vton.quality import photo_warnings
+    import cv2
+    for path in sorted(PRODUCTS.glob("*/*.png")):
+        photo = np.asarray(load_photo(path))
+        mask = product_mask(photo)
+        assert photo_warnings(photo, mask, 0.99) == [], path.name
+    photo = np.asarray(load_photo(PRODUCTS / "06_men_trousers" / "navy_pleated.png"))
+    mask = product_mask(photo)
+    small = cv2.resize(photo, None, fx=0.4, fy=0.4, interpolation=cv2.INTER_AREA)
+    enlarged = cv2.resize(small, photo.shape[1::-1], interpolation=cv2.INTER_CUBIC)
+    assert any("blurred" in w for w in photo_warnings(enlarged, mask, 0.99))
+    assert any("small" in w for w in photo_warnings(small, cv2.resize(mask.astype(np.uint8), small.shape[1::-1]) > 0, 0.99))
+
+
+def test_detail_views_reach_the_model_and_the_report(base, tmp_path):
+    photo, _ = product("02_men_half_zip_midlayer", "burgundy_fleece")
+    detail = photo.crop((200, 0, 450, 250))  # the zip and collar
+    renderer = FakeRenderer()
+    tryon = TryOn(base, renderer, FakeSegmenter(base), embed=lambda prompt: None)
+    with pytest.raises(RuntimeError, match="No attempt"):  # the stand-in draws nothing for a top
+        tryon.run(photo, "half_zip", attempts=1, progress=lambda m: None, details=[detail])
+    assert len(renderer.details) == 1
+
+
+def test_detail_views_are_noted_in_the_report(base):
+    photo, _ = product("06_men_trousers", "navy_pleated")
+    detail = photo.crop((150, 0, 450, 200))  # the waistband
+    tryon = TryOn(base, FakeRenderer(), FakeSegmenter(base), embed=lambda prompt: None)
+    result = tryon.run(photo, "trousers", attempts=2, progress=lambda m: None, details=[detail, detail, detail])
+    assert any("Used 2 detail view(s)" in n and "Only the first 2" in n for n in result["notes"])
+
+
+def test_output_names_follow_product_color():
+    from vton.pipeline import output_name
+    assert output_name("olive_cargo", "pants") == "cargo-pants-olive"
+    assert output_name("terracotta_johnny_collar", "polo") == "johnny-collar-polo-terracotta"
+    assert output_name("sage_stand_collar", "half_zip") == "stand-collar-half-zip-sage"
+    assert output_name("IMG_0042", "hoodie", product="Kangaroo Hoodie", colour="Oatmeal") == "kangaroo-hoodie-oatmeal"

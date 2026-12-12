@@ -113,7 +113,7 @@ def test_guide_image_only_changes_what_the_model_may_redraw(base, key):
     guide = guide_image(base, key)
     assert (guide[edit_mask(base, key) == 0] == base[edit_mask(base, key) == 0]).all()
     if key in LOWER:  # no grey clothes left below the waist
-        assert to_lab(guide)[610:860, 440:680, 0].min() > 44
+        assert to_lab(guide)[624:860, 440:680, 0].min() > 44
     elif key != "socks":
         assert guide is base
 
@@ -147,3 +147,36 @@ def test_strip_along_the_shoulder_is_covered():
     assert shape[62:270, 60:240].all()
     _, untouched = cover_gaps(render, garment, body, 1, "cap")
     assert (untouched == garment).all()
+
+
+def test_tuck_strip_only_touches_the_shirt_just_above_the_band(base):
+    from vton.finish import TUCK_ROWS, tuck_strip
+    alpha = np.zeros(base.shape[:2], np.uint8)
+    alpha[600:900, 440:680] = 255
+    allowed = np.ones(base.shape[:2], bool)
+    same, changed = tuck_strip(base, base.copy(), alpha, allowed)
+    assert changed == 0 and np.array_equal(same, base)
+    render = base.copy()
+    render[540:600, 430:690] = (render[540:600, 430:690] * 0.85).astype(np.uint8)  # a fold in the tucked shirt
+    shown, changed = tuck_strip(base, render, alpha, allowed)
+    moved = np.abs(shown.astype(int) - base.astype(int)).max(axis=2) > 2
+    ys, xs = np.nonzero(moved)
+    assert changed > 0 and ys.min() >= 600 - TUCK_ROWS and ys.max() <= 602
+    assert xs.min() >= 440 - 14 and xs.max() <= 680 + 14
+
+
+def test_highlight_on_fabric_edge_is_kept_but_backdrop_speck_is_cleared():
+    from vton.finish import drop_background_specks
+    backdrop = np.full((120, 120, 3), (238, 233, 226), np.uint8)
+    backdrop[:, 60:] = (150, 150, 150)  # the mannequin's edge on the right
+    alpha = np.zeros((120, 120), np.float32)
+    alpha[20:100, 30:90] = 1
+    colour = np.zeros((120, 120, 3), np.float32)
+    colour[...] = np.array([80, 90, 60]) / 255  # olive fabric
+    colour[40:50, 62:66] = 0.93  # neutral highlight, over the mannequin
+    colour[70:80, 30:34] = backdrop[70, 30] / 255  # leftover backdrop at the outer edge
+    background = np.zeros((120, 120), bool)
+    background[:, :60] = True
+    a, _ = drop_background_specks(alpha, colour, background, backdrop=backdrop)
+    assert a[40:50, 62:66].min() == 1
+    assert a[70:80, 30:34].max() < 0.5

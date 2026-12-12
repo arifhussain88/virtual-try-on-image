@@ -24,6 +24,7 @@ _SHORT_TOP = ((330, 176, 790, 425), (425, 176, 697, 705))
 _LONG_TOP = ((270, 160, 850, 662), (425, 160, 697, 735))
 LOWER = ("pants", "jogger", "trousers", "shorts")
 WAIST = 600  # where the waistband should start
+SHIRT_END = WAIST + 14  # in the guide image the shirt goes on behind the band, so no gap can open above it
 _TOP_CROP = (240, 110, 880, 830)
 _LEG_CROP = (320, 540, 800, 1340)
 _HANDS = ((318, 700), (800, 700))
@@ -34,7 +35,7 @@ _ON_TOP, _OFF_TOP = _TORSO + _UPPER_ARMS, _ABOVE_BELOW + ((345, 520), (775, 520)
 _ON_LONG, _OFF_LONG = _ON_TOP + ((335, 560), (785, 560)), _ABOVE_BELOW
 _ON_LEGS = ((500, 614), (620, 614), (490, 720), (630, 720), (475, 900), (640, 900), (470, 1080), (645, 1080))
 _OFF_LEGS = ((560, 560), (460, 1300), (655, 1300), *_HANDS)
-_LONG_LEGS = ((415, WAIST + 2, 700, 1262),)
+_LONG_LEGS = ((415, WAIST - 20, 700, 1262),)  # the model may redraw the shirt just above, to tuck it in
 
 TOES = (((440, 1286), (429, 1300), (425, 1314), (432, 1326), (456, 1331), (481, 1331), (493, 1321), (494, 1304), (490, 1286)),
         ((622, 1286), (619, 1304), (621, 1321), (633, 1331), (656, 1331), (681, 1326), (689, 1314), (686, 1300), (674, 1286)))
@@ -58,7 +59,7 @@ CATEGORIES = {
     "trousers": Category("tailored trousers", _LONG_LEGS, 56, _LEG_CROP,
                          "the complete waistband flat and level at the waist, fully visible on top of the grey shirt, the same leg width, pressed creases and full length as in image 2, hems at the ankles, bare feet",
                       _ON_LEGS, _OFF_LEGS),
-    "shorts": Category("shorts", ((415, WAIST + 2, 700, 885),), 36, (300, 520, 812, 968),
+    "shorts": Category("shorts", ((415, WAIST - 20, 700, 885),), 36, (300, 520, 812, 968),
                        "the complete waistband flat and level at the waist, fully visible on top of the grey shirt, the same leg width and length as in image 2, hems just above the knees, bare knees",
                        ((500, 614), (620, 614), (490, 700), (630, 700), (490, 800), (630, 800), (560, 670)),
                        ((560, 560), (480, 930), (640, 930), *_HANDS)),
@@ -157,9 +158,9 @@ def guide_image(base: np.ndarray, key: str) -> np.ndarray:
             light = np.broadcast_to(tone[0] + np.interp(y, [1290, 1312, 1331], [0, 2, -28]), body.shape)
             skin = np.dstack([light, np.full(body.shape, tone[1]), np.full(body.shape, tone[2])])
             lab = lab * (1 - weight) + skin * weight
-    else:  # the shirt ends in a clean line at the waist, with bare mannequin below
+    else:  # the shirt ends in a clean line just below the waist (behind the band), with bare mannequin below
         dark = (lab[..., 0] < 62) & body
-        dark[:WAIST], dark[842:], dark[:, :420], dark[:, 700:] = False, False, False, False
+        dark[:SHIRT_END], dark[842:], dark[:, :420], dark[:, 700:] = False, False, False, False
         _, labels, stats, _ = cv2.connectedComponentsWithStats(dark.astype(np.uint8))
         old = labels == 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])
         lines = np.zeros_like(old)
@@ -168,7 +169,7 @@ def guide_image(base: np.ndarray, key: str) -> np.ndarray:
         light = cv2.GaussianBlur(lab[..., 0] * known, (0, 0), 12) / np.maximum(cv2.GaussianBlur(known, (0, 0), 12), 1e-3)
         skin = np.median(lab[920:1000][body[920:1000]], axis=0)
         weight = cv2.dilate(old.astype(np.uint8), np.ones((5, 5), np.uint8)) * body
-        weight[:WAIST] = 0
+        weight[:SHIRT_END] = 0
         weight = cv2.GaussianBlur(weight.astype(np.float32), (0, 0), 0.8)[..., None]
         bare = np.dstack([np.clip(skin[0] + (light - 36) * 0.9, 45, 88), np.full_like(light, skin[1]),
                           np.full_like(light, skin[2])])

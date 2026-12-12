@@ -1,5 +1,6 @@
 """The whole workflow for one product photo: plan, render attempts, finish, check, choose, save."""
 import json
+import re
 import time
 from pathlib import Path
 
@@ -10,10 +11,29 @@ from .categories import CATEGORIES, LOWER, build_prompt, edit_mask, guide_image,
 from .finish import finish
 from .io import InputError
 from .place import GUIDED, PLACED, guided_region, legwear_guide, place_hat
-from .quality import checks, flags, penalty
+from .generate import MAX_DETAILS
+from .quality import checks, flags, penalty, photo_warnings
 
 GUIDED_PROMPT = (" Image 1 already shows the {label} roughly in place: keep its cut, leg width, length, pockets "
                  "and details, and make it sit naturally on the body with soft folds.")
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def output_name(stem: str, key: str, product: str = "", colour: str = "") -> str:
+    """The brief's product-color pattern, e.g. olive_cargo.png as pants -> cargo-pants-olive.
+
+    Without overrides the photo's file name is read as colour first, then style (as in all supplied photos).
+    """
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", stem) if w]
+    colour = colour or (words[0] if words else "colour")
+    if not product:
+        kind = key.replace("_", "-")
+        style = "-".join(words[1:])
+        product = f"{style}-{kind}" if style and kind not in style else (style or kind)
+    return f"{_slug(product)}-{_slug(colour)}"
 
 
 def plan_attempts(base, photo, product, key, instructions="", attempts=3):
@@ -54,7 +74,8 @@ class TryOn:
             return None, 0.0
         return self.similarity.category(photo, {k: c.label for k, c in CATEGORIES.items()})
 
-    def run(self, photo: Image.Image, key=None, instructions="", attempts=3, progress=print):
+    def run(self, photo: Image.Image, key=None, instructions="", attempts=3, progress=print, details=()):
+        """photo: the front view. details: optional close-ups of the same product (up to MAX_DETAILS are used)."""
         started = time.time()
         notes, warnings = [], []
         if key is None:
@@ -68,10 +89,13 @@ class TryOn:
         product, confidence = self.segmenter.product_mask(photo)
         if product.mean() < 0.02:
             raise InputError("No garment found in the photo. Use a plain studio photo of one garment.")
-        if min(photo.size) < 600:
-            warnings.append(f"The photo is small ({photo.width}x{photo.height}); fine detail may be lost.")
-        if confidence < 0.9:
-            warnings.append("The garment's outline in the photo is uncertain.")
+        warnings += photo_warnings(pixels, product, confidence)
+        details = list(details)
+        if details and key in PLACED:
+            notes.append("Detail views are not needed here: the product photo itself is placed on the head.")
+        elif details:
+            notes.append(f"Used {min(len(details), MAX_DETAILS)} detail view(s) as extra references."
+                         + (f" Only the first {MAX_DETAILS} are used." if len(details) > MAX_DETAILS else ""))
 
         candidates = []
         if key in PLACED:
@@ -84,15 +108,21 @@ class TryOn:
                 progress(f"Attempt {job['seed'] + 1} of {attempts}: rendering")
                 t = time.time()
                 image, mask = model_inputs(self.base, key, guide=job["image"], region=job["region"])
-                render = self.renderer.render("inpaint", image, mask, photo, self.embed(job["prompt"]), job["seed"])
+                render = self.renderer.render("inpaint", image, mask, photo, self.embed(job["prompt"]), job["seed"],
+                                              details=[] if key in PLACED else details)
                 progress(f"Attempt {job['seed'] + 1} of {attempts}: cutting out")
                 garment, sure = self.segmenter.garment_mask(render, key)
+                if garment.sum() < 0.002 * garment.size:  # the model drew no garment: skip this attempt
+                    notes.append(f"Attempt {job['seed'] + 1} was skipped: no garment was found in the render.")
+                    continue
                 mannequin, layer, report = finish(self.base, np.asarray(render), garment, pixels, key,
                                                   region=job["region"], product=product)
                 report["confidence"] = round(sure, 3)
                 candidates.append(dict(seed=job["seed"], guide=job["guide"], render=render, mannequin=mannequin,
                                        layer=layer, report=report, seconds=round(time.time() - t, 1)))
 
+        if not candidates:
+            raise RuntimeError("No attempt produced a garment. Try again, or use a clearer front photo.")
         progress("Checking the results")
         similarity = (self.similarity.compare(photo, [c["layer"] for c in candidates])
                       if self.similarity else [None] * len(candidates))
@@ -110,7 +140,7 @@ class TryOn:
 
 
 def preview(base, photo, best) -> Image.Image:
-    """Product | mannequin result | transparent on a checkerboard | overlay check on dark."""
+    """Labelled sheet: product, result, and the transparent layer on checkerboard, white, dark and the original base."""
     layer = Image.fromarray(best["layer"])
     ys, xs = np.nonzero(best["layer"][..., 3] > 20)
     pad = 60
@@ -121,17 +151,25 @@ def preview(base, photo, best) -> Image.Image:
     for y in range(0, layer.height, 16):
         for x in range((y // 16) % 2 * 16, layer.width, 32):
             draw.rectangle([x, y, x + 15, y + 15], fill=(214, 214, 214, 255))
-    dark = Image.new("RGBA", layer.size, (28, 28, 28, 255))
-    tiles = [photo.convert("RGB"), Image.fromarray(best["mannequin"]).crop(box),
-             Image.alpha_composite(board, layer).convert("RGB").crop(box),
-             Image.alpha_composite(dark, layer).convert("RGB").crop(box)]
-    h = 600
-    tiles = [t.resize((round(t.width * h / t.height), h), Image.LANCZOS) for t in tiles]
-    sheet = Image.new("RGB", (sum(t.width for t in tiles) + 30 * (len(tiles) - 1), h), "white")
+
+    def on(background):
+        return Image.alpha_composite(background, layer).convert("RGB").crop(box)
+
+    tiles = [("Product photo", photo.convert("RGB")),
+             ("Mannequin PNG", Image.fromarray(best["mannequin"]).crop(box)),
+             ("Transparent PNG", on(board)),
+             ("On white", on(Image.new("RGBA", layer.size, (255, 255, 255, 255)))),
+             ("On dark", on(Image.new("RGBA", layer.size, (28, 28, 28, 255)))),
+             ("On the original base", on(Image.fromarray(base).convert("RGBA")))]
+    h, caption, gap = 600, 34, 24
+    tiles = [(name, im.resize((round(im.width * h / im.height), h), Image.LANCZOS)) for name, im in tiles]
+    sheet = Image.new("RGB", (sum(im.width for _, im in tiles) + gap * (len(tiles) - 1), h + caption), "white")
+    draw = ImageDraw.Draw(sheet)
     x = 0
-    for t in tiles:
-        sheet.paste(t, (x, 0))
-        x += t.width + 30
+    for name, im in tiles:
+        draw.text((x + 6, 8), name, fill=(40, 40, 40), font_size=20)
+        sheet.paste(im, (x, caption))
+        x += im.width + gap
     return sheet
 
 
@@ -156,7 +194,8 @@ def save(result, base, photo, folder, name, keep_attempts=True) -> dict:
                        flags=c["flags"], checks=c["checks"],
                        colour_error_after=c["report"].get("colour_error"),
                        opaque_pixels_match=c["report"].get("opaque_mismatch_px") == 0,
-                       overlay_identical=c["report"].get("overlay_max_diff") == 0)
+                       overlay_identical=c["report"].get("overlay_max_diff") == 0,
+                       shirt_tuck_px=c["report"].get("shirt_tuck_px", 0))
                   for c in result["candidates"]])
     (folder / f"{name}_report.json").write_text(json.dumps(report, indent=2, default=float), encoding="utf-8")
     return report
