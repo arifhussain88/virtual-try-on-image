@@ -15,17 +15,31 @@ How it works and why: [docs/EXPLANATION.md](docs/EXPLANATION.md).
 
 The image model needs an NVIDIA GPU with 16 GB. A free Kaggle T4 is enough; all results here were made on one.
 
-### Fastest: copy the public notebook to your Kaggle account
+### Fastest: run the public notebook on your own Kaggle account
 
-The [public upload-page notebook](https://www.kaggle.com/code/sayedarifhussain/notebook9180625559) already has
-the [image dataset](https://www.kaggle.com/datasets/sayedarifhussain/virtual-image-try-on) attached.
+The [public upload-page notebook](https://www.kaggle.com/code/sayedarifhussain/notebook9180625559) has the
+[image dataset](https://www.kaggle.com/datasets/sayedarifhussain/virtual-image-try-on) attached.
 
-1. Open the notebook and click **Copy & Edit**. This makes your own copy, which runs on your account's free GPU
+> Opening the notebook's link only shows a saved copy of an earlier run. Any `gradio.live` link in that saved
+> output is dead: it stopped when that run ended. Make your own copy and run it, as below.
+
+1. Sign in to [Kaggle](https://www.kaggle.com) (a free account). To turn on the GPU and the internet, Kaggle asks
+   once for a verified phone number.
+2. Open the [notebook](https://www.kaggle.com/code/sayedarifhussain/notebook9180625559) and click
+   **Copy & Edit** (top right). This opens your own copy in the editor, and it runs on your account's free GPU
    quota.
-2. In the notebook's settings, set **Accelerator = GPU T4 x2** and **Internet = On**. Kaggle asks for a verified
-   phone number before it turns these on.
-3. Choose **Run all**. After a few minutes it prints a new `https://….gradio.live` link of your own. Open it in
-   any browser and keep the Kaggle tab open: the page stops when the session stops.
+3. In the editor's right-hand panel, under **Session options**, set:
+   - **Accelerator:** GPU T4 x2
+   - **Internet:** On
+
+   Check that **Input** lists the "virtual Image try on" dataset. If it doesn't, choose **Add Input** and search
+   for `virtual-image-try-on`.
+4. Choose **Run all** (top menu). Don't use **Save Version**: a saved run stops as soon as the cells finish, and
+   the page with it.
+5. Wait for the last cell. Installing and loading the models takes about 5 to 10 minutes the first time. It then
+   prints `Running on public URL: https://….gradio.live`. That link is yours: open it in any browser.
+6. Keep the Kaggle tab open while you use the page. To finish, choose **Stop session** (power icon) so it stops
+   using your GPU quota.
 
 On the page, upload a product photo, check the mannequin and garment type, and press **Generate**. One product
 takes about 3 minutes and gives `product-color_mannequin.png` and `product-color_transparent.png` at 1122×1402.

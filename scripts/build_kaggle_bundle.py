@@ -125,6 +125,9 @@ print("Done. Download vton_final_v7.zip (small) or vton_results_v7.zip (everythi
 APP_INTRO = """# Virtual try-on: upload page
 Starts the Gradio page on Kaggle's GPU and prints a public **share link** (`https://....gradio.live`) to open in any browser.
 
+**Viewing this on someone else's account?** What you see is a saved earlier run, and its link no longer works.
+Click **Copy & Edit**, then follow the steps below in your own copy to get a link of your own.
+
 Before running: **Accelerator = GPU T4 x2**, **Internet = On**, and the image dataset added as input (same one as before).
 Then **Run all** and keep this tab open: the page works while the session runs (not with Save & Run All, which
 stops when the cells finish). Loading the models takes a few minutes, plus downloads on the first run.
