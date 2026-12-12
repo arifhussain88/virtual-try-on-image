@@ -77,6 +77,26 @@ def test_legwear_guide_starts_at_the_waist_and_follows_the_legs(base, folder, na
         assert solid[rows[-1] - 5, 540:580].sum() < 10    # with a gap between the legs
 
 
+@pytest.mark.parametrize("folder,name", [("06_men_trousers", "navy_pleated"), ("05_men_jogger_pants", "black_tapered")])
+def test_legwear_guide_is_narrowed_to_a_worn_width(base, folder, name):
+    from vton.place import _legs
+    from vton.quality import old_clothes
+    photo, mask = product(folder, name)
+    flat, _ = legwear_guide(base, np.asarray(photo), mask, narrow=1.0)
+    worn, _ = legwear_guide(base, np.asarray(photo), mask, narrow=0.74)
+    legs, shorts = _legs(base), old_clothes(base)
+    for y in (950, 1100):  # knee and shin: narrower than laid flat, but the mannequin's leg stays covered
+        assert (worn[y] > 0.5).sum() < 0.9 * (flat[y] > 0.5).sum()
+        leg = np.flatnonzero(legs[y, 400:720]) + 400
+        assert (worn[y, leg] > 0.5).mean() > 0.97
+    hips = slice(640, 800)  # the mannequin's own shorts stay hidden at the hips
+    assert ((worn[hips] < 0.5) & shorts[hips]).sum() < 50
+    outer = np.array([np.flatnonzero(worn[y] > 0.5).min() for y in range(640, 900, 10)], float)
+    line = np.linspace(outer[0], outer[-1], len(outer))
+    assert np.abs(outer - line).max() < 14  # hip to thigh runs smoothly, with no bulge
+    assert np.abs(np.diff(outer, 2)).max() < 6
+
+
 def test_plan_shows_legwear_product_in_two_of_three_attempts(base):
     photo, mask = product("04_men_pants", "olive_cargo")
     jobs = plan_attempts(base, np.asarray(photo), mask, "pants")
@@ -196,3 +216,16 @@ def test_output_names_follow_product_color():
     assert output_name("terracotta_johnny_collar", "polo") == "johnny-collar-polo-terracotta"
     assert output_name("sage_stand_collar", "half_zip") == "stand-collar-half-zip-sage"
     assert output_name("IMG_0042", "hoodie", product="Kangaroo Hoodie", colour="Oatmeal") == "kangaroo-hoodie-oatmeal"
+
+
+def test_choose_prefers_the_most_worn_legwear_within_the_margin():
+    from vton.pipeline import WORN_MARGIN, choose
+    a = dict(seed=0, narrow=0.82, flags=[], penalty=30.0)
+    b = dict(seed=1, narrow=0.74, flags=[], penalty=30.0 + WORN_MARGIN - 1)
+    plain = dict(seed=2, narrow=None, flags=[], penalty=20.0)
+    assert choose([a, b])["seed"] == 1
+    assert choose([a, dict(b, penalty=30.0 + WORN_MARGIN + 1)])["seed"] == 0
+    assert choose([a, dict(b, flags=["side_gap"])])["seed"] == 0
+    assert choose([a, b, plain])["seed"] == 2  # a clearly better plain attempt still wins
+    tops = [dict(seed=i, flags=[], penalty=p) for i, p in enumerate((33.0, 31.0, 32.0))]
+    assert choose(tops)["seed"] == 1

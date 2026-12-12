@@ -75,7 +75,7 @@ def _torso_span(base: np.ndarray, row: int):
     return left, right
 
 
-def legwear_guide(base: np.ndarray, photo: np.ndarray, mask: np.ndarray):
+def legwear_guide(base: np.ndarray, photo: np.ndarray, mask: np.ndarray, narrow=None):
     """The product photo scaled to the waist: a layer (alpha, colour) at the mannequin's full size."""
     alpha, colour = cut_out(photo, mask)
     solid = alpha > 0.5
@@ -91,7 +91,8 @@ def legwear_guide(base: np.ndarray, photo: np.ndarray, mask: np.ndarray):
         h = ANKLE + 12 - y
     x = round((left + right) / 2 - (cols.min() + cols.max()) / 2 * scale)
     alpha, colour = _paste(alpha, colour, (w, h), (x, y), base.shape)
-    alpha, colour = _follow_legs(alpha, colour, _legs(base))
+    from .quality import old_clothes
+    alpha, colour = _follow_legs(alpha, colour, _legs(base), narrow, old_clothes(base))
     return _hide_inner_back(alpha), colour
 
 
@@ -131,30 +132,83 @@ def _segments(row: np.ndarray, lo: int, hi: int):
     return [(a + lo, b + lo) for a, b in zip(steps[::2], steps[1::2]) if b - a > 6]
 
 
-def _follow_legs(alpha, colour, body):
-    """Flat-laid legs splay outwards: move each leg sideways, row by row, onto the mannequin's leg."""
+# Worn, a trouser leg wraps round the leg, so from the front it looks narrower than laid flat
+# (a flat tube shows half its circumference, a round one its diameter, about 0.64 of that). Leg tops
+# and the waist already fit the body, so the legs are narrowed by less than that, and never below the
+# mannequin's own leg plus a little ease.
+LEG_NARROW = (0.82, 0.74)  # attempt 1, attempt 2
+LEG_EASE = 8  # px each side
+HIP_ROWS = 60  # px below the crotch where the straight hip line meets the narrowed thigh
+
+
+def _edges(row: np.ndarray, centre: int):
+    """Outer-left, inner-left, inner-right, outer-right edge of the product on one row (inner = centre if joined)."""
+    xs = np.flatnonzero(row)
+    if len(xs) < 20:
+        return None
+    legs = _segments(row, centre - 260, centre + 260)
+    if len(legs) == 2:
+        return np.array([legs[0][0], legs[0][1], legs[1][0], legs[1][1]], np.float32)
+    return np.array([xs.min(), centre - 0.5, centre + 0.5, xs.max()], np.float32)
+
+
+def _follow_legs(alpha, colour, body, narrow=None, shorts=None):
+    """Flat-laid legs splay outwards and look boxy. Row by row, move each leg onto the mannequin's leg and narrow
+    it to a worn width; above the crotch, run the hip in a straight line from the waist to the narrowed thigh,
+    never inside the mannequin's own shorts (shorts: mask of the clothes it wears)."""
+    narrow = LEG_NARROW[0] if narrow is None else narrow
     h, w = alpha.shape
     centre = BASE_SIZE[0] // 2
-    rows = np.flatnonzero((alpha > 0.5).any(axis=1))
-    shift = np.full((h, 2), np.nan, np.float32)
+    solid = alpha > 0.5
+    rows = np.flatnonzero(solid.any(axis=1))
+    have = np.full((h, 4), np.nan, np.float32)  # product edges
+    want = np.full((h, 4), np.nan, np.float32)  # edges worn, where both legs are found
     for y in rows:
-        legs = _segments(alpha[y] > 0.5, centre - 260, centre + 260)
+        edges = _edges(solid[y], centre)
+        if edges is None:
+            continue
+        have[y] = edges
         own = _segments(body[y], centre - 170, centre + 170)
-        if len(legs) == 2 and len(own) == 2:
-            shift[y] = [np.mean(own[i]) - np.mean(legs[i]) for i in (0, 1)]
-    known = np.flatnonzero(~np.isnan(shift[:, 0]))
+        if edges[1] < centre - 1 and len(own) == 2:  # two legs, on the product and on the mannequin
+            for i, (a, b) in enumerate((edges[:2], edges[2:])):
+                width, leg = b - a, own[i][1] - own[i][0]
+                half = min(width, max(width * narrow, leg + 2 * LEG_EASE)) / 2
+                want[y, 2 * i:2 * i + 2] = np.mean(own[i]) - half, np.mean(own[i]) + half
+    known = np.flatnonzero(~np.isnan(want[:, 0]))
     if len(known) < 10:
         return alpha, colour
-    crotch = known[0]
-    for i in (0, 1):  # carry the last known shift down to the hem, ease it in below the crotch
-        shift[:, i] = np.interp(np.arange(h), known, shift[known, i])
-        shift[:, i] *= np.clip((np.arange(h) - crotch + 40) / 80, 0, 1)
-        shift[:, i] = cv2.GaussianBlur(shift[:, i].reshape(-1, 1), (1, 0), sigmaX=0.1, sigmaY=8).ravel()
+    crotch, ys = known[0], np.arange(h)
+    found = np.flatnonzero(~np.isnan(have[:, 0]))
+    for i in range(4):
+        have[:, i] = np.interp(ys, found, have[found, i])
+        want[:, i] = np.interp(ys, known, want[known, i])
+    top = found[0]
+    reach = min(crotch + HIP_ROWS, known[-1])
+    for y in range(top, crotch):  # the hip: a straight line from the waist to the thigh below the crotch
+        f = (y - top) / max(reach - top, 1)
+        want[y, 0] = have[top, 0] + f * (want[reach, 0] - have[top, 0])
+        want[y, 3] = have[top, 3] + f * (want[reach, 3] - have[top, 3])
+        want[y, 1:3] = have[y, 1:3]
+        if shorts is not None and shorts[y].any():  # never inside the clothes the mannequin wears
+            xs = np.flatnonzero(shorts[y])
+            want[y, 0] = min(want[y, 0], xs.min() - LEG_EASE)
+            want[y, 3] = max(want[y, 3], xs.max() + LEG_EASE)
+    want[:, 0] = np.maximum(want[:, 0], have[:, 0])  # never wider than the product
+    want[:, 3] = np.minimum(want[:, 3], have[:, 3])
+    inner = np.clip((ys - crotch) / 80, 0, 1)[:, None]  # inner edges follow the legs gradually
+    want[:, 1:3] = have[:, 1:3] + inner * (want[:, 1:3] - have[:, 1:3])
+    want[:top] = have[:top]
+    for i in range(4):
+        want[:, i] = cv2.GaussianBlur(want[:, i].reshape(-1, 1), (1, 0), sigmaX=0.1, sigmaY=6).ravel()
+    want[:, 1] = np.minimum(want[:, 1], want[:, 2] - 1)
+    map_x = np.empty((h, w), np.float32)
     xs = np.arange(w, dtype=np.float32)
-    side = np.clip((xs - centre + 20) / 40, 0, 1)  # 0 on the left leg, 1 on the right
-    move = shift[:, :1] * (1 - side) + shift[:, 1:] * side
-    map_x = (xs[None, :] - move).astype(np.float32)
-    map_y = np.repeat(np.arange(h, dtype=np.float32)[:, None], w, axis=1)
+    for y in range(h):
+        d, s = want[y], have[y]
+        knots = np.concatenate([[d[0] - 1000], d, [d[3] + 1000]])
+        source = np.concatenate([[s[0] - 1000], s, [s[3] + 1000]])
+        map_x[y] = np.interp(xs, knots, source)
+    map_y = np.repeat(ys.astype(np.float32)[:, None], w, axis=1)
     alpha = cv2.remap(alpha, map_x, map_y, cv2.INTER_LINEAR, borderValue=0)
     colour = cv2.remap(colour.astype(np.float32), map_x, map_y, cv2.INTER_LINEAR, borderValue=0)
     return alpha, colour

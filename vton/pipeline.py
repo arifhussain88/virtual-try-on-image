@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw
 from .categories import CATEGORIES, LOWER, build_prompt, edit_mask, guide_image, model_inputs
 from .finish import finish
 from .io import InputError
-from .place import GUIDED, PLACED, guided_region, legwear_guide, place_hat
+from .place import GUIDED, LEG_NARROW, PLACED, guided_region, legwear_guide, place_hat
 from .generate import MAX_DETAILS
 from .quality import checks, flags, penalty, photo_warnings
 
@@ -36,6 +36,21 @@ def output_name(stem: str, key: str, product: str = "", colour: str = "") -> str
     return f"{_slug(product)}-{_slug(colour)}"
 
 
+WORN_MARGIN = 8.0  # penalty points a more worn-looking legwear attempt may give away
+
+
+def choose(candidates):
+    """The attempt with the lowest penalty, except for legwear: product similarity compares with a flat-laid photo,
+    so it slightly favours the flatter, boxier shape. Among guided attempts without failed checks and within
+    WORN_MARGIN of the best, take the one whose legs were narrowed most (the most naturally worn)."""
+    best = min(candidates, key=lambda c: c["penalty"])
+    worn = [c for c in candidates if c.get("narrow") is not None and not c["flags"]
+            and c["penalty"] <= best["penalty"] + WORN_MARGIN]
+    if worn and not best["flags"]:
+        return min(worn, key=lambda c: (c["narrow"], c["penalty"]))
+    return best
+
+
 def plan_attempts(base, photo, product, key, instructions="", attempts=3):
     """What each attempt shows the model: a list of dicts with seed, guide image, region and prompt."""
     label = CATEGORIES[key].label
@@ -43,12 +58,14 @@ def plan_attempts(base, photo, product, key, instructions="", attempts=3):
     cleaned = guide_image(base, key)
     jobs = []
     if key in GUIDED:  # the product itself as the shape guide, plus one attempt without it
-        alpha, colour = legwear_guide(base, photo, product)
-        shown = np.uint8(np.round((colour * alpha[..., None] + cleaned / 255 * (1 - alpha[..., None])) * 255))
-        region = guided_region(base, key, alpha)
         for seed in range(attempts):
             with_product = seed < attempts - 1 or attempts == 1
-            jobs.append(dict(seed=seed, guide="product" if with_product else "plain",
+            narrow = LEG_NARROW[min(seed, len(LEG_NARROW) - 1)] if with_product else None
+            if with_product:  # each guided attempt narrows the legs a little differently
+                alpha, colour = legwear_guide(base, photo, product, narrow)
+                shown = np.uint8(np.round((colour * alpha[..., None] + cleaned / 255 * (1 - alpha[..., None])) * 255))
+                region = guided_region(base, key, alpha)
+            jobs.append(dict(seed=seed, guide="product" if with_product else "plain", narrow=narrow,
                              image=shown if with_product else cleaned,
                              region=region if with_product else edit_mask(base, key),
                              prompt=prompt + (GUIDED_PROMPT.format(label=label) if with_product else "")))
@@ -118,7 +135,8 @@ class TryOn:
                 mannequin, layer, report = finish(self.base, np.asarray(render), garment, pixels, key,
                                                   region=job["region"], product=product)
                 report["confidence"] = round(sure, 3)
-                candidates.append(dict(seed=job["seed"], guide=job["guide"], render=render, mannequin=mannequin,
+                candidates.append(dict(seed=job["seed"], guide=job["guide"], narrow=job.get("narrow"),
+                                       render=render, mannequin=mannequin,
                                        layer=layer, report=report, seconds=round(time.time() - t, 1)))
 
         if not candidates:
@@ -132,7 +150,7 @@ class TryOn:
                 c["checks"] = {k: v for k, v in c["checks"].items() if k in ("product_similarity",)}
             c["flags"] = flags(c["checks"]) + ([] if c["report"].get("overlay_max_diff", 0) == 0 else ["overlay"])
             c["penalty"] = penalty(c["checks"])
-        best = min(candidates, key=lambda c: c["penalty"])
+        best = choose(candidates)
         status = "needs_review" if best["flags"] or warnings else "pass"
         notes += warnings + [f"Check failed: {f.replace('_', ' ')}" for f in best["flags"]]
         return dict(key=key, label=CATEGORIES[key].label, candidates=candidates, best=best, status=status,

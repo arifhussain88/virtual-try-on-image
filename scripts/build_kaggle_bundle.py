@@ -6,9 +6,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 
-VERSION = 6
+VERSION = 7
 
-INTRO = """# Virtual try-on: legwear (version 6)
+INTRO = """# Virtual try-on: legwear (version 7)
 Before running: **Accelerator = GPU T4 x2**, **Internet = On**, and the image dataset added as input (same one as before).
 Easiest: **Save Version -> Save & Run All (Commit)**. It runs in the background, the browser can be closed, and the
 results stay in that version's **Output** tab. Or choose **Run all** and keep the tab open.
@@ -17,8 +17,8 @@ It runs the 8 legwear products (pants, joggers, trousers, shorts): 3 attempts ea
 About 25 minutes plus model downloads. Set `ONLY = None` in cell 4 to run all 22 products.
 
 Results, updated after every product so part of them can be downloaded at any time:
-- `vton_final_v6.zip`: small, only the chosen PNGs, previews and reports
-- `vton_results_v6.zip`: everything, including every attempt"""
+- `vton_final_v7.zip`: small, only the chosen PNGs, previews and reports
+- `vton_results_v7.zip`: everything, including every attempt"""
 
 GPU = """# 2. Check the GPU and find the images
 import torch
@@ -77,8 +77,8 @@ import shutil, zipfile
 
 def zip_results():
     (OUT / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
-    shutil.make_archive("/kaggle/working/vton_results_v6", "zip", OUT)
-    with zipfile.ZipFile("/kaggle/working/vton_final_v6.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    shutil.make_archive("/kaggle/working/vton_results_v7", "zip", OUT)
+    with zipfile.ZipFile("/kaggle/working/vton_final_v7.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(OUT.rglob("*")):
             if f.is_file() and "_attempt" not in f.name:
                 z.write(f, f.relative_to(OUT).as_posix())
@@ -113,7 +113,7 @@ for name, row in summary.items():
         preview = Image.open(OUT / name / f"{name}_preview.png")
         display(preview.resize((preview.width // 2, preview.height // 2)))
 zip_results()
-print("Done. Download vton_final_v6.zip (small) or vton_results_v6.zip (everything) from the Output panel.")"""
+print("Done. Download vton_final_v7.zip (small) or vton_results_v7.zip (everything) from the Output panel.")"""
 
 
 def build_notebook() -> dict:
