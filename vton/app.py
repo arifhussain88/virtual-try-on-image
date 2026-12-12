@@ -58,8 +58,26 @@ class Models:
         return TryOn(base, self.renderer, segmenter, self.embed, self.similarity)
 
 
+NO_GPU = ("No NVIDIA GPU found: the image model needs one with 16 GB. Use --demo to try the page, "
+          "or the Kaggle notebook (README, Quick start) for real results.")
+
+
+class NoGPU(RuntimeError):
+    """Real mode on a machine that can't run it. Raised before any model is downloaded."""
+
+
+def require_gpu():
+    try:
+        import torch
+    except ImportError:
+        raise NoGPU("PyTorch is not installed (README, Setup). " + NO_GPU) from None
+    if not torch.cuda.is_available():
+        raise NoGPU(NO_GPU)
+
+
 def load_models() -> Models:
     """The real models on the GPU. Prompts without typed instructions are encoded up front."""
+    require_gpu()  # without it, 17 GB would download and then run for hours on the CPU
     import torch
     from . import generate
     from .quality import Similarity
@@ -288,7 +306,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.assets:
         use_assets(args.assets)
-    launch(demo_models() if args.demo else load_models(), share=args.share, port=args.port)
+    try:
+        models = demo_models() if args.demo else load_models()
+    except NoGPU as e:
+        parser.exit(2, f"Error: {e}\n")
+    launch(models, share=args.share, port=args.port)
 
 
 def launch(models: Models, share=False, port=None):

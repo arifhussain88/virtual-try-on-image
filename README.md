@@ -102,7 +102,7 @@ As macOS, with your distribution's Python 3.11 (`python3.11 -m venv .venv`).
 
 Instead of the plain `pip install torch`, install PyTorch with CUDA (pick the command for your CUDA version at
 https://pytorch.org/get-started/locally/), then `pip install -r requirements-gpu.txt`. Run the page and the CLI
-without `--demo`.
+without `--demo`. Without a GPU they stop at once with a message, before downloading anything.
 
 | File | Packages |
 |---|---|
@@ -162,7 +162,7 @@ python -m vton.cli assets/Mens_Virtual_Try_On_Assets/products/07_men_shorts/ston
 | `--demo` | off (needs `--category`, as detection needs the models) |
 
 Progress goes to stderr; the status, notes and file paths to stdout. Exit codes: **0** passed, **1** needs review,
-**2** input problem (message on stderr, nothing written), **3** generation failed.
+**2** input problem (message on stderr, nothing written), **3** generation failed, or no NVIDIA GPU.
 
 ### Tests
 

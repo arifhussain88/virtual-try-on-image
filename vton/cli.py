@@ -4,7 +4,7 @@
     python -m vton.cli assets/.../07_men_shorts/stone_chino.png --category shorts --out results
 
 Writes <name>_mannequin.png, <name>_transparent.png, <name>_preview.png and <name>_report.json, plus each attempt.
-Exit code: 0 passed all checks, 1 needs review, 2 a problem with the input, 3 generation failed.
+Exit code: 0 passed all checks, 1 needs review, 2 a problem with the input, 3 generation failed or no GPU.
 """
 import argparse
 import re
@@ -52,7 +52,11 @@ def main(argv=None, models=None) -> int:
         print(f"Error: {e}", file=sys.stderr)
         return BAD_INPUT
 
-    models = models or (app.demo_models() if args.demo else app.load_models())
+    try:
+        models = models or (app.demo_models() if args.demo else app.load_models())
+    except app.NoGPU as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return FAILED
     try:
         result = models.tryon(base).run(photo, args.category, args.instructions, app.ATTEMPTS,
                                         progress=lambda message: print(message, file=sys.stderr))
